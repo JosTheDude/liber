@@ -85,6 +85,7 @@ export const publicRouter = createTRPCRouter({
           timeFormat: owner.profile.timeFormat,
           timezone: owner.profile.timezone,
           socials: owner.profile.socials,
+          weekStart: owner.profile.weekStart,
         },
         eventType: publicEventType(et),
         inviteValid,

@@ -39,6 +39,7 @@ function Form({ me }: { me: Me }) {
     timeFormat: me.timeFormat,
     avatarUrl: me.avatarUrl,
     socials: me.socials,
+    weekStart: me.weekStart,
   });
   const [status, setStatus] = React.useState<ButtonStatusState>("idle");
   const save = api.owner.updateProfile.useMutation();
@@ -109,6 +110,16 @@ function Form({ me }: { me: Me }) {
           />
         </Field>
       </div>
+      <Field label="Calendar week" hint="How the month looks on your booking pages.">
+        <Segmented
+          value={d.weekStart}
+          onChange={(weekStart) => setD({ ...d, weekStart })}
+          options={[
+            { value: "monday", label: <WeekOption start="monday" /> },
+            { value: "sunday", label: <WeekOption start="sunday" /> },
+          ]}
+        />
+      </Field>
       <Field label="Accent" hint="Used for highlights on your booking pages and emails.">
         <div className="flex flex-wrap gap-2">
           {ACCENTS.map((c) => (
@@ -138,6 +149,33 @@ function Form({ me }: { me: Me }) {
         />
       </div>
     </form>
+  );
+}
+
+/** "Mon first" with a tiny strip of the week, weekend days dimmed. */
+function WeekOption({ start }: { start: "monday" | "sunday" }) {
+  const days = start === "monday" ? ["M", "T", "W", "T", "F", "S", "S"] : ["S", "M", "T", "W", "T", "F", "S"];
+  const weekend = start === "monday" ? [5, 6] : [0, 6];
+  return (
+    <span className="flex items-center gap-2">
+      <span>{start === "monday" ? "Monday first" : "Sunday first"}</span>
+      <span aria-hidden className="flex gap-px font-mono text-[10px] leading-none">
+        {days.map((x, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed list of weekday letters
+            key={i}
+            className={cn(
+              "grid size-3.5 place-items-center rounded-[3px]",
+              weekend.includes(i)
+                ? "text-neutral-400 dark:text-neutral-500"
+                : "bg-neutral-200/80 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300",
+            )}
+          >
+            {x}
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }
 

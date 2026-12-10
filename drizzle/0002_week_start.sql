@@ -1,0 +1,1 @@
+ALTER TABLE `profile` ADD `week_start` text DEFAULT 'monday' NOT NULL;

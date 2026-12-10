@@ -586,6 +586,7 @@ function OverrideModal({
 }) {
   const [date, setDate] = React.useState<Date | null>(null);
   const [mode, setMode] = React.useState<"off" | "hours">("off");
+  const me = api.owner.me.useQuery(undefined, { staleTime: 60_000 });
   const [range, setRange] = React.useState<Range>({ startMin: 600, endMin: 960 });
   const ymd = date
     ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
@@ -612,7 +613,13 @@ function OverrideModal({
       }
     >
       <div className="flex flex-col items-center gap-4">
-        <Calendar value={date} onChange={setDate} minDate={new Date()} weekStartsOn={1} className="p-0" />
+        <Calendar
+          value={date}
+          onChange={setDate}
+          minDate={new Date()}
+          weekStartsOn={me.data?.weekStart === "sunday" ? 0 : 1}
+          className="p-0"
+        />
         <Segmented
           value={mode}
           onChange={setMode}

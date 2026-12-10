@@ -236,6 +236,7 @@ export function BookingFlow({
                         minMonth={ymOf(today)}
                         maxMonth={maxMonth}
                         loading={slotsQ.isFetching && !slotsQ.data}
+                        weekStartsOn={owner.weekStart === "sunday" ? 0 : 1}
                       />
                       {slotsQ.data && !slotsQ.data.error && available.size === 0 ? (
                         <p className="mt-4 text-center text-sm text-neutral-500">

@@ -88,6 +88,10 @@ export const profile = sqliteTable("profile", {
     .default("12h"),
   /** Links shown on the public page (website, GitHub, X, …). The icon is picked from the URL. */
   socials: text("socials", { mode: "json" }).$type<string[]>().notNull().default([]),
+  /** First column of the booking calendar: Monday (weekend on the right) or Sunday (weekend on both sides). */
+  weekStart: text("week_start", { enum: ["monday", "sunday"] })
+    .notNull()
+    .default("monday"),
   updatedAt: updatedAt(),
 });
 

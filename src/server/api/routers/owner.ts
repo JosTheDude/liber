@@ -106,6 +106,7 @@ export const ownerRouter = createTRPCRouter({
         timeFormat: z.enum(["12h", "24h"]),
         avatarUrl: z.string().url().nullable(),
         socials: z.array(social).max(12).default([]),
+        weekStart: z.enum(["monday", "sunday"]).default("monday"),
       }),
     )
     .mutation(async ({ ctx, input }) => {
