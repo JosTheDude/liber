@@ -6,6 +6,7 @@ import Link from "next/link";
 import * as React from "react";
 import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
+import { CopyButton } from "~/components/copy-button";
 import { Button, Empty } from "~/components/kit";
 import { StretchSwitch } from "~/components/ui/StretchSwitch";
 import { fmtDuration } from "~/lib/format";
@@ -133,17 +134,7 @@ function LinkRow({ et }: { et: ET }) {
           ) : null}
         </div>
       </Link>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="hidden sm:inline-flex"
-        onClick={() => {
-          void navigator.clipboard.writeText(url);
-          toast.success("Link copied");
-        }}
-      >
-        <Copy className="size-3.5" /> Copy
-      </Button>
+      <CopyButton text={url} className="hidden sm:inline-flex" />
       <StretchSwitch checked={et.enabled} onChange={(enabled) => toggle.mutate({ id: et.id, enabled })} />
       <div className="relative">
         <Button variant="ghost" size="icon" aria-label="More" onClick={() => setMenu((m) => !m)}>

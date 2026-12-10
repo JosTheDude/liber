@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
+import { CopyButton } from "~/components/copy-button";
 import { Avatar, Button, Field, Input, Segmented, Select, Textarea } from "~/components/kit";
 import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
 import { StretchSwitch } from "~/components/ui/StretchSwitch";
@@ -124,18 +125,7 @@ export function EventTypeEditor({ id }: { id: string | null }) {
         <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">
           {d?.title || (id ? "" : "New link")}
         </h1>
-        {id && d ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              void navigator.clipboard.writeText(`${window.location.origin}/${d.slug}`);
-              toast.success("Link copied");
-            }}
-          >
-            <Copy className="size-3.5" /> Copy link
-          </Button>
-        ) : null}
+        {id && d ? <CopyButton text={`${window.location.origin}/${d.slug}`} label="Copy link" /> : null}
         <MorphingButton
           status={status}
           onClick={onSave}

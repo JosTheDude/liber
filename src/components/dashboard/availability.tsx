@@ -71,6 +71,8 @@ export function AvailabilityPage() {
 
   React.useEffect(() => {
     if (!q.data?.length) return;
+    // A new, unsaved schedule has no row yet; don't snap back to an existing one.
+    if (selected === "new") return;
     const pick = q.data.find((s) => s.id === selected) ?? q.data.find((s) => s.isDefault) ?? q.data[0]!;
     if (!draft || draft.id !== pick.id) {
       setSelected(pick.id);
@@ -148,6 +150,8 @@ function Editor({
   canDelete: boolean;
 }) {
   const [d, setD] = React.useState(initial);
+  // What's saved right now; the save bar shows only when the draft differs from it.
+  const [baseline, setBaseline] = React.useState(initial);
   const [status, setStatus] = React.useState<ButtonStatusState>("idle");
   const [overrideOpen, setOverrideOpen] = React.useState(false);
   const utils = api.useUtils();
@@ -159,7 +163,7 @@ function Editor({
     },
     onError: (e) => toast.error(e.message),
   });
-  const dirty = JSON.stringify(d) !== JSON.stringify(initial);
+  const dirty = JSON.stringify(d) !== JSON.stringify(baseline);
 
   const setDay = (wd: number, ranges: Range[]) => setD({ ...d, week: d.week.map((r, i) => (i === wd ? ranges : r)) });
 
@@ -182,6 +186,7 @@ function Editor({
         ),
       });
       setStatus("success");
+      setBaseline(d);
       await utils.owner.schedules.invalidate();
       onSaved(r.id);
       setTimeout(() => setStatus("idle"), 1200);
@@ -209,6 +214,18 @@ function Editor({
             className="h-10"
           />
         </div>
+        {canDelete ? (
+          <div className="mt-4 flex justify-end border-neutral-100 border-t pt-3 dark:border-neutral-800">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-red-600 hover:text-red-700 dark:text-red-400"
+              onClick={() => d.id && confirm(`Delete “${d.name}”?`) && del.mutate({ id: d.id })}
+            >
+              <Trash2 className="size-3.5" /> Delete schedule
+            </Button>
+          </div>
+        ) : null}
       </section>
 
       <section className="surface divide-y divide-neutral-100 dark:divide-neutral-800">
@@ -302,32 +319,38 @@ function Editor({
         </ul>
       </section>
 
-      <div className="sticky bottom-4 z-10 flex items-center justify-between gap-2 rounded-2xl border border-neutral-200 bg-white/90 p-2 pl-4 shadow-lg backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/90">
-        <span
-          className={cn(
-            "text-sm transition-opacity",
-            dirty ? "text-neutral-600 opacity-100 dark:text-neutral-300" : "opacity-0",
-          )}
-        >
-          Unsaved changes
-        </span>
-        <div className="flex gap-2">
-          {canDelete ? (
-            <Button variant="ghost" onClick={() => d.id && confirm(`Delete “${d.name}”?`) && del.mutate({ id: d.id })}>
-              Delete
-            </Button>
-          ) : null}
-          <MorphingButton
-            status={status}
-            onClick={onSave}
-            idleText="Save"
-            loadingText="Saving"
-            successText="Saved"
-            errorText="Error"
-            className="h-9 min-w-24 rounded-[10px]"
-          />
-        </div>
-      </div>
+      <AnimatePresence initial={false}>
+        {dirty || !d.id || status !== "idle" ? (
+          <motion.div
+            key="savebar"
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.98 }}
+            transition={motionTransitions.springGentle}
+            className="sticky bottom-4 z-10 flex items-center justify-between gap-2 rounded-2xl border border-neutral-200 bg-white/90 p-2 pl-4 shadow-lg backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/90"
+          >
+            <span className="text-sm text-neutral-600 dark:text-neutral-300">
+              {d.id ? "Unsaved changes" : "New schedule, not saved yet"}
+            </span>
+            <div className="flex gap-2">
+              {dirty && d.id ? (
+                <Button variant="ghost" onClick={() => setD(baseline)}>
+                  Discard
+                </Button>
+              ) : null}
+              <MorphingButton
+                status={status}
+                onClick={onSave}
+                idleText={d.id ? "Save" : "Create"}
+                loadingText="Saving"
+                successText="Saved"
+                errorText="Error"
+                className="h-9 min-w-24 rounded-[10px]"
+              />
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <OverrideModal
         open={overrideOpen}
