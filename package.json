@@ -23,6 +23,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote -c wrangler.production.toml",
+    "deploy:ci": "node scripts/write-production-config.mjs && bun run db:migrate:remote && bun run deploy",
     "check": "biome check .",
     "check:write": "biome check --write .",
     "typecheck": "tsc --noEmit",
