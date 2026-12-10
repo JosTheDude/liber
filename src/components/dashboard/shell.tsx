@@ -17,7 +17,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
-import { Wordmark } from "~/components/brand";
+import { MadeWithLiber, Wordmark } from "~/components/brand";
 import { Avatar, Kbd } from "~/components/kit";
 import { AccessibleDialog } from "~/lib/AccessibleDialog";
 import { motionTransitions } from "~/lib/motion-tokens";
@@ -184,6 +184,9 @@ export function DashboardShell({
           className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-10"
         >
           {children}
+          <footer className="mt-16 flex justify-center">
+            <MadeWithLiber label="Scheduling by" />
+          </footer>
         </motion.div>
       </main>
 

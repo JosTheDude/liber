@@ -17,7 +17,7 @@ export default async function Page({
   const b = t ? await api.public.manage({ uid, token: t }) : null;
   if (!b || !t) {
     return (
-      <main className="grid min-h-dvh place-items-center px-6 text-center">
+      <main className="grid min-h-[calc(100dvh-3.5rem)] place-items-center px-6 text-center">
         <div>
           <p className="font-medium">We couldn't find that booking</p>
           <p className="mt-1 text-sm text-neutral-500">Use the link from your confirmation email.</p>

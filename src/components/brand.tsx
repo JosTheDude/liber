@@ -40,3 +40,25 @@ export function LogoMark({ className }: { className?: string }) {
     </svg>
   );
 }
+
+export const LIBER_REPO = "https://github.com/JosTheDude/liber";
+
+/** Small "Booked with Liber" credit for page footers. */
+export function MadeWithLiber({ label = "Booked with", className }: { label?: string; className?: string }) {
+  return (
+    <a
+      href={LIBER_REPO}
+      target="_blank"
+      rel="noreferrer"
+      className={[
+        "focus-ring group inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-neutral-400 transition-colors duration-200 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <span>{label}</span>
+      <Wordmark className="h-3 opacity-60 grayscale transition-[opacity,filter] duration-200 group-hover:opacity-100 group-hover:grayscale-0" />
+    </a>
+  );
+}

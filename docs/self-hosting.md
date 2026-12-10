@@ -107,6 +107,7 @@ Cloudflare can build and deploy every push to `main` for you (Workers Builds).
 2. In the Cloudflare dashboard, open your `liber` Worker → **Settings → Build** → **Connect** and pick the repo.
 3. Build command: leave empty. Deploy command: `bun run deploy:ci`.
 4. Add a build variable `LIBER_WRANGLER_TOML` (mark it secret) holding your production config, base64-encoded:
+
    ```sh
    base64 -w0 wrangler.production.toml   # macOS: base64 -i wrangler.production.toml
    ```
