@@ -1,0 +1,943 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, MapPin, Phone, RotateCcw, Video } from "lucide-react";
+import Link from "next/link";
+import * as React from "react";
+import { Skeleton } from "skullet/react";
+import { BookingCalendar, shiftMonth, ymOf } from "~/components/booking/booking-calendar";
+import { Turnstile } from "~/components/booking/turnstile";
+import { Avatar, Button, DrawnCheck, Field, Input, Segmented, Textarea } from "~/components/kit";
+import { SocialLinks } from "~/components/socials";
+import { TimezoneSelect } from "~/components/timezone-select";
+import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
+import { fmtDay, fmtDuration, fmtTime, fmtTimeParts, guessTimeZone, tzCity, tzGap, tzOffsetLabel } from "~/lib/format";
+import { motionTransitions } from "~/lib/motion-tokens";
+import { isValidTimeZone, localDate, wallToUtc } from "~/lib/time";
+import { cn } from "~/lib/utils";
+import { api, type RouterOutputs } from "~/trpc/react";
+
+type Data = NonNullable<RouterOutputs["public"]["eventType"]>;
+type Step = "pick" | "form" | "done";
+
+const SAMPLE_SLOTS = [9, 9.5, 10, 10.5, 11, 13, 13.5, 14].map((h) => Date.UTC(2026, 0, 5, Math.floor(h), (h % 1) * 60));
+
+const locIcon = (kind: string) =>
+  kind === "google_meet" || kind === "link" ? (
+    <Video className="size-4" />
+  ) : kind === "phone" ? (
+    <Phone className="size-4" />
+  ) : (
+    <MapPin className="size-4" />
+  );
+
+function usePersistent<T>(key: string, initial: () => T): [T, (v: T) => void] {
+  const [v, setV] = React.useState<T>(initial);
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw != null) setV(JSON.parse(raw) as T);
+    } catch {}
+  }, [key]);
+  const set = React.useCallback(
+    (next: T) => {
+      setV(next);
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {}
+    },
+    [key],
+  );
+  return [v, set];
+}
+
+export function BookingFlow({
+  data,
+  inviteToken,
+  reschedule,
+  turnstileSiteKey,
+}: {
+  data: Data;
+  turnstileSiteKey?: string;
+  inviteToken?: string;
+  reschedule?: { uid: string; token: string; startAt: number; endAt: number; bookerName: string; bookerEmail: string };
+}) {
+  const { owner, eventType: et } = data;
+  // Default to the visitor's own zone. Only a zone they pick by hand is remembered,
+  // so someone who travels still sees their current zone next time.
+  const [tz, setTzState] = React.useState("UTC");
+  const [h12, setH12] = usePersistent("liber:h12", () => owner.timeFormat === "12h");
+  const [tzReady, setTzReady] = React.useState(false);
+  React.useEffect(() => {
+    let manual: string | null = null;
+    try {
+      localStorage.removeItem("liber:tz");
+      manual = localStorage.getItem("liber:tz-manual");
+    } catch {}
+    setTzState(manual && isValidTimeZone(manual) ? manual : guessTimeZone());
+    setTzReady(true);
+  }, []);
+  const setTz = React.useCallback((next: string) => {
+    setTzState(next);
+    try {
+      if (next === guessTimeZone()) localStorage.removeItem("liber:tz-manual");
+      else localStorage.setItem("liber:tz-manual", next);
+    } catch {}
+  }, []);
+
+  const now = React.useMemo(() => Date.now(), []);
+  const today = localDate(now, tz);
+  const [duration, setDuration] = React.useState(
+    reschedule ? Math.round((reschedule.endAt - reschedule.startAt) / 60000) : et.defaultDuration,
+  );
+  const [month, setMonth] = React.useState(() => ymOf(today));
+  const [date, setDate] = React.useState<string | null>(null);
+  const [slot, setSlot] = React.useState<number | null>(null);
+  const [step, setStep] = React.useState<Step>("pick");
+  const [result, setResult] = React.useState<
+    RouterOutputs["public"]["book"] | { start: number; end: number; status: "confirmed"; rescheduled: true } | null
+  >(null);
+  const autoPicked = React.useRef(false);
+
+  React.useEffect(() => {
+    if (tzReady) setMonth((m) => (m < ymOf(today) ? ymOf(today) : m));
+  }, [tzReady, today]);
+
+  const range = React.useMemo(() => {
+    const from = Math.max(wallToUtc(`${month}-01`, 0, tz), now);
+    const to = wallToUtc(`${shiftMonth(month, 1)}-01`, 0, tz);
+    return { from, to };
+  }, [month, tz, now]);
+
+  const input = {
+    slug: et.slug,
+    duration,
+    from: range.from,
+    to: range.to,
+    reschedule: reschedule ? { uid: reschedule.uid, token: reschedule.token } : undefined,
+  };
+  const slotsQ = api.public.slots.useQuery(input, { enabled: tzReady && range.to > range.from, staleTime: 30_000 });
+  const utils = api.useUtils();
+
+  // Warm the next month so paging feels instant.
+  React.useEffect(() => {
+    if (!slotsQ.data) return;
+    const next = shiftMonth(month, 1);
+    void utils.public.slots.prefetch({
+      ...input,
+      from: wallToUtc(`${next}-01`, 0, tz),
+      to: wallToUtc(`${shiftMonth(next, 1)}-01`, 0, tz),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotsQ.data, month, tz, duration]);
+
+  const byDay = React.useMemo(() => {
+    const map = new Map<string, number[]>();
+    for (const s of slotsQ.data?.slots ?? []) {
+      const k = localDate(s, tz);
+      map.set(k, [...(map.get(k) ?? []), s]);
+    }
+    return map;
+  }, [slotsQ.data, tz]);
+  const available = React.useMemo(() => new Set(byDay.keys()), [byDay]);
+
+  // First load: jump to the first open day (and its month).
+  React.useEffect(() => {
+    if (autoPicked.current || !slotsQ.data) return;
+    const first = slotsQ.data.slots[0];
+    if (first === undefined) {
+      if (month === ymOf(today) && et) setMonth(shiftMonth(month, 1));
+      autoPicked.current = month !== ymOf(today);
+      return;
+    }
+    autoPicked.current = true;
+    if (window.matchMedia("(min-width: 1024px)").matches) setDate(localDate(first, tz));
+  }, [slotsQ.data, tz, month, today, et]);
+
+  const daySlots = date ? (byDay.get(date) ?? []) : null;
+  const maxMonth = ymOf(localDate(now + 365 * 86400000, tz));
+
+  const pickDate = (d: string) => {
+    setDate(d);
+    setSlot(null);
+  };
+
+  const accent = { "--accent": owner.accent } as React.CSSProperties;
+
+  return (
+    <div style={accent} className="mx-auto w-full max-w-[1060px] px-4 py-6 sm:py-12">
+      {reschedule && step !== "done" ? (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200/70 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          <RotateCcw className="size-4 shrink-0" />
+          <span>
+            Moving your booking from <b className="font-medium">{fmtDay(reschedule.startAt, tz, "EEE, MMM d")}</b> at{" "}
+            <b className="font-medium">{fmtTime(reschedule.startAt, tz, h12)}</b>. Pick a new time.
+          </span>
+        </div>
+      ) : null}
+
+      <motion.div layout transition={motionTransitions.springMorph} className="surface overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          {step === "done" && result ? (
+            <Done key="done" data={data} result={result} tz={tz} h12={h12} reschedule={!!reschedule} />
+          ) : (
+            <motion.div
+              key="flow"
+              exit={{ opacity: 0, scale: 0.99 }}
+              transition={{ duration: 0.18 }}
+              className={cn(
+                "grid grid-cols-1",
+                step === "pick" ? "lg:grid-cols-[300px_minmax(0,1fr)_268px]" : "lg:grid-cols-[300px_minmax(0,1fr)]",
+              )}
+            >
+              <InfoPanel
+                data={data}
+                duration={duration}
+                setDuration={
+                  reschedule
+                    ? undefined
+                    : (d) => {
+                        setDuration(d);
+                        setSlot(null);
+                      }
+                }
+                tz={tz}
+                setTz={setTz}
+                picked={step === "form" && slot ? slot : null}
+                h12={h12}
+                onBack={step === "form" ? () => setStep("pick") : undefined}
+              />
+
+              <AnimatePresence mode="popLayout" initial={false}>
+                {step === "pick" ? (
+                  <React.Fragment key="pick">
+                    <motion.section
+                      initial={{ opacity: 0, x: -12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -12 }}
+                      transition={motionTransitions.easeSoft}
+                      className="border-neutral-200/80 border-t p-5 sm:p-6 lg:border-t-0 lg:border-l dark:border-neutral-800"
+                    >
+                      <BookingCalendar
+                        month={month}
+                        onMonthChange={(m) => {
+                          setMonth(m);
+                          setDate(null);
+                          setSlot(null);
+                        }}
+                        selected={date}
+                        onSelect={pickDate}
+                        available={available}
+                        today={today}
+                        minMonth={ymOf(today)}
+                        maxMonth={maxMonth}
+                        loading={slotsQ.isFetching && !slotsQ.data}
+                      />
+                      {slotsQ.data && !slotsQ.data.error && available.size === 0 ? (
+                        <p className="mt-4 text-center text-sm text-neutral-500">
+                          Nothing free in this month.{" "}
+                          <button
+                            type="button"
+                            className="font-medium text-neutral-900 underline-offset-4 hover:underline dark:text-white"
+                            onClick={() => setMonth(shiftMonth(month, 1))}
+                          >
+                            Try next month
+                          </button>
+                        </p>
+                      ) : null}
+                    </motion.section>
+
+                    <motion.section
+                      initial={{ opacity: 0, x: 12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 12 }}
+                      transition={motionTransitions.easeSoft}
+                      className="flex min-h-0 flex-col border-neutral-200/80 border-t lg:max-h-[560px] lg:border-t-0 lg:border-l dark:border-neutral-800"
+                    >
+                      <SlotColumn
+                        date={date}
+                        tz={tz}
+                        h12={h12}
+                        setH12={setH12}
+                        slots={daySlots}
+                        loading={!slotsQ.data}
+                        error={slotsQ.data?.error ?? (slotsQ.error ? "Couldn't load times" : null)}
+                        selected={slot}
+                        onSelect={setSlot}
+                        onConfirm={() => setStep("form")}
+                        confirmLabel={reschedule ? "Move here" : "Next"}
+                        reschedule={reschedule}
+                        onRescheduled={(r) => {
+                          setResult({ ...r, status: "confirmed", rescheduled: true });
+                          setStep("done");
+                        }}
+                        slug={et.slug}
+                        host={{ name: owner.name, tz: owner.timezone }}
+                        tzReady={tzReady}
+                      />
+                    </motion.section>
+                  </React.Fragment>
+                ) : (
+                  <motion.section
+                    key="form"
+                    initial={{ opacity: 0, x: 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 16 }}
+                    transition={motionTransitions.easeSoft}
+                    className="border-neutral-200/80 border-t p-5 sm:p-8 lg:border-t-0 lg:border-l dark:border-neutral-800"
+                  >
+                    <DetailsForm
+                      data={data}
+                      duration={duration}
+                      start={slot as number}
+                      tz={tz}
+                      inviteToken={inviteToken}
+                      siteKey={turnstileSiteKey}
+                      onBack={() => setStep("pick")}
+                      onBooked={(r) => {
+                        setResult(r);
+                        setStep("done");
+                      }}
+                      onTaken={() => {
+                        setSlot(null);
+                        setStep("pick");
+                        void utils.public.slots.invalidate();
+                      }}
+                    />
+                  </motion.section>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+
+      <p className="mt-6 text-center text-xs text-neutral-400">
+        <Link href="/" className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
+          More ways to meet {owner.name.split(" ")[0]}
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+/* ───────────── left column ───────────── */
+
+function InfoPanel({
+  data,
+  duration,
+  setDuration,
+  tz,
+  setTz,
+  picked,
+  h12,
+  onBack,
+}: {
+  data: Data;
+  duration: number;
+  setDuration?: (d: number) => void;
+  tz: string;
+  setTz: (tz: string) => void;
+  picked: number | null;
+  h12: boolean;
+  onBack?: () => void;
+}) {
+  const { owner, eventType: et } = data;
+  return (
+    <aside className="relative p-5 sm:p-6">
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className="focus-ring -ml-1 mb-4 inline-flex size-8 items-center justify-center rounded-full border border-neutral-200 text-neutral-500 transition hover:bg-neutral-50 hover:text-neutral-900 dark:border-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-white"
+          aria-label="Back to times"
+        >
+          <ArrowLeft className="size-4" />
+        </button>
+      ) : null}
+      <div className="flex items-center gap-2.5">
+        <Avatar src={owner.avatarUrl} name={owner.name} size={28} />
+        <span className="text-sm text-neutral-500">{owner.name}</span>
+      </div>
+      <h1 className="mt-3 text-[22px] font-semibold leading-tight tracking-tight text-balance">{et.title}</h1>
+      {et.description ? (
+        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+          {et.description}
+        </p>
+      ) : null}
+
+      <ul className="mt-5 space-y-3 text-sm text-neutral-700 dark:text-neutral-300">
+        {picked ? (
+          <li className="flex items-start gap-2.5">
+            <CalendarDays className="mt-0.5 size-4 shrink-0 text-neutral-400" />
+            <span className="font-medium">
+              {fmtDay(picked, tz, "EEEE, MMMM d")}
+              <br />
+              <span className="font-normal text-neutral-500">
+                {fmtTime(picked, tz, h12)} – {fmtTime(picked + duration * 60000, tz, h12)}
+              </span>
+            </span>
+          </li>
+        ) : null}
+        <li className="flex items-center gap-2.5">
+          <Clock className="size-4 shrink-0 text-neutral-400" />
+          {et.durations.length > 1 && setDuration && !picked ? (
+            <Segmented
+              size="sm"
+              value={duration}
+              onChange={setDuration}
+              options={et.durations.map((d) => ({ value: d, label: fmtDuration(d) }))}
+            />
+          ) : (
+            <span>{fmtDuration(duration)}</span>
+          )}
+        </li>
+        {et.locations.length ? (
+          <li className="flex items-start gap-2.5">
+            <span className="mt-0.5 text-neutral-400">{locIcon(et.locations[0]!.kind)}</span>
+            <span>
+              {et.locations.length > 1
+                ? "You choose: " + et.locations.map((l) => l.label).join(", ")
+                : et.locations[0]!.label}
+            </span>
+          </li>
+        ) : null}
+        {et.requiresConfirmation ? (
+          <li className="flex items-center gap-2.5">
+            <Check className="size-4 shrink-0 text-neutral-400" />
+            <span>{owner.name.split(" ")[0]} confirms each request</span>
+          </li>
+        ) : null}
+      </ul>
+
+      {owner.socials?.length ? <SocialLinks urls={owner.socials} className="-ml-2 mt-4 justify-start gap-0.5" /> : null}
+
+      {!picked ? (
+        <div className="mt-6">
+          <TimezoneSelect value={tz} onChange={setTz} className="w-full" />
+        </div>
+      ) : null}
+    </aside>
+  );
+}
+
+/* ───────────── right column ───────────── */
+
+function SlotColumn({
+  date,
+  tz,
+  h12,
+  setH12,
+  slots,
+  loading,
+  error,
+  selected,
+  onSelect,
+  onConfirm,
+  confirmLabel,
+  reschedule,
+  onRescheduled,
+  host,
+  tzReady,
+}: {
+  date: string | null;
+  tz: string;
+  h12: boolean;
+  setH12: (v: boolean) => void;
+  slots: number[] | null;
+  loading: boolean;
+  error: string | null;
+  selected: number | null;
+  onSelect: (s: number | null) => void;
+  onConfirm: () => void;
+  confirmLabel: string;
+  reschedule?: { uid: string; token: string };
+  onRescheduled: (r: { start: number; end: number }) => void;
+  slug: string;
+  host: { name: string; tz: string };
+  tzReady: boolean;
+}) {
+  const move = api.public.reschedule.useMutation();
+  const [status, setStatus] = React.useState<ButtonStatusState>("idle");
+  // Compare zones on the day being viewed, so DST differences come out right.
+  const at = date ? wallToUtc(date, 12 * 60, tz) : Date.now();
+  const hostFirst = host.name.split(/\s+/)[0] || host.name;
+  const hostGap = tzGap(host.tz, tz, at);
+  const listRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    listRef.current?.scrollTo({ top: 0 });
+  }, [date]);
+
+  const confirm = async () => {
+    if (!reschedule || selected == null) return onConfirm();
+    setStatus("loading");
+    try {
+      const r = await move.mutateAsync({ uid: reschedule.uid, token: reschedule.token, start: selected });
+      setStatus("success");
+      setTimeout(() => onRescheduled(r), 500);
+    } catch (e) {
+      setStatus("error");
+      setTimeout(() => setStatus("idle"), 1600);
+      const { toast } = await import("sonner");
+      toast.error(e instanceof Error ? e.message : "Couldn't move it");
+    }
+  };
+
+  const dateLabel = date ? fmtDay(Date.parse(`${date}T12:00:00Z`), "UTC", "EEE d") : null;
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 px-5 pt-5 pb-3 sm:px-6 lg:pt-6">
+        <p className="text-[15px] font-semibold tracking-tight">
+          {dateLabel ? (
+            <>
+              {dateLabel.split(" ")[0]} <span className="text-neutral-400">{dateLabel.split(" ")[1]}</span>
+            </>
+          ) : (
+            <span className="text-neutral-400">Pick a day</span>
+          )}
+        </p>
+        <Segmented
+          size="sm"
+          value={h12 ? "12h" : "24h"}
+          onChange={(v) => setH12(v === "12h")}
+          options={[
+            { value: "12h", label: "12h" },
+            { value: "24h", label: "24h" },
+          ]}
+        />
+      </div>
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6 [scrollbar-width:thin]">
+        {error ? (
+          <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+            {error}
+          </p>
+        ) : !date && !loading ? (
+          <p className="pt-2 text-sm text-neutral-500">Highlighted days have open times.</p>
+        ) : (
+          <Skeleton data={loading ? null : (slots ?? [])} sample={SAMPLE_SLOTS} label="Loading times">
+            {(list) => (
+              <div className="flex flex-col gap-2">
+                {list.length === 0 ? <p className="text-sm text-neutral-500">No times left this day.</p> : null}
+                {list.map((s, i) => {
+                  const active = s === selected;
+                  const { time, suffix } = fmtTimeParts(s, loading ? "UTC" : tz, h12);
+                  return (
+                    <motion.div
+                      key={s}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ ...motionTransitions.easeSoft, delay: Math.min(i, 12) * 0.018 }}
+                      className="flex gap-2"
+                    >
+                      <motion.button
+                        layout
+                        type="button"
+                        onClick={() => onSelect(active ? null : s)}
+                        transition={motionTransitions.springSnappy}
+                        className={cn(
+                          "focus-ring flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl border text-sm font-medium tabular-nums transition-colors duration-150",
+                          active
+                            ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                            : "border-neutral-200 hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600",
+                        )}
+                      >
+                        {time}
+                        {suffix ? (
+                          <span className={cn("ml-0.5 text-xs", active ? "opacity-70" : "text-neutral-400")}>
+                            {suffix}
+                          </span>
+                        ) : null}
+                      </motion.button>
+                      <AnimatePresence initial={false}>
+                        {active ? (
+                          reschedule ? (
+                            <motion.div
+                              initial={{ opacity: 0, width: 0 }}
+                              animate={{ opacity: 1, width: "auto" }}
+                              exit={{ opacity: 0, width: 0 }}
+                              transition={motionTransitions.springSnappy}
+                              className="overflow-hidden"
+                            >
+                              <MorphingButton
+                                status={status}
+                                onClick={confirm}
+                                idleText={confirmLabel}
+                                loadingText="Moving"
+                                successText="Moved"
+                                errorText="Taken"
+                                className="h-11 rounded-xl px-4"
+                              />
+                            </motion.div>
+                          ) : (
+                            <motion.button
+                              type="button"
+                              onClick={onConfirm}
+                              initial={{ opacity: 0, width: 0 }}
+                              animate={{ opacity: 1, width: "auto" }}
+                              exit={{ opacity: 0, width: 0 }}
+                              transition={motionTransitions.springSnappy}
+                              className="focus-ring flex h-11 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-xl bg-[var(--accent)] px-4 text-sm font-medium text-white"
+                            >
+                              {confirmLabel}
+                              <ArrowRight className="size-4" />
+                            </motion.button>
+                          )
+                        ) : null}
+                      </AnimatePresence>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )}
+          </Skeleton>
+        )}
+      </div>
+      <div
+        className={cn(
+          "border-neutral-200/80 border-t px-5 py-3 text-xs text-neutral-500 transition-opacity duration-200 sm:px-6 dark:border-neutral-800",
+          tzReady ? "opacity-100" : "opacity-0",
+        )}
+      >
+        <p>
+          Times in {tzCity(tz)} ({tzOffsetLabel(tz, at)})
+        </p>
+        <p className="mt-0.5 text-neutral-400 dark:text-neutral-500">
+          {hostGap
+            ? `${hostFirst} is in ${tzCity(host.tz)} (${tzOffsetLabel(host.tz, at)}), ${hostGap}`
+            : `Same time zone as ${hostFirst}`}
+        </p>
+      </div>
+    </>
+  );
+}
+
+/* ───────────── details form ───────────── */
+
+function DetailsForm({
+  data,
+  duration,
+  start,
+  tz,
+  inviteToken,
+  siteKey,
+  onBack,
+  onBooked,
+  onTaken,
+}: {
+  siteKey?: string;
+  data: Data;
+  duration: number;
+  start: number;
+  tz: string;
+  inviteToken?: string;
+  onBack: () => void;
+  onBooked: (r: RouterOutputs["public"]["book"]) => void;
+  onTaken: () => void;
+}) {
+  const et = data.eventType;
+  const [name, setName] = usePersistent("liber:name", () => "");
+  const [email, setEmail] = usePersistent("liber:email", () => "");
+  const [notes, setNotes] = React.useState("");
+  const [answers, setAnswers] = React.useState<Record<string, string | boolean>>({});
+  const [locationIndex, setLocationIndex] = React.useState(0);
+  const [phone, setPhone] = React.useState("");
+  const [turnstileToken, setTurnstileToken] = React.useState<string>();
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [status, setStatus] = React.useState<ButtonStatusState>("idle");
+  const book = api.public.book.useMutation();
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!name.trim()) errs.name = "Add your name";
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) errs.email = "Check your email address";
+    for (const q of et.questions) {
+      const v = answers[q.id];
+      if (q.required && (v === undefined || v === "" || v === false)) errs[q.id] = "Required";
+    }
+    if (et.locations[locationIndex]?.kind === "phone" && !phone.trim()) errs.phone = "Add a phone number";
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    setStatus("loading");
+    try {
+      const r = await book.mutateAsync({
+        slug: et.slug,
+        duration,
+        start,
+        name,
+        email,
+        timeZone: tz,
+        notes: notes || undefined,
+        answers,
+        locationIndex,
+        phone: phone || undefined,
+        singleUseToken: inviteToken,
+        turnstileToken,
+      });
+      setStatus("success");
+      setTimeout(() => onBooked(r), 450);
+    } catch (err) {
+      setStatus("error");
+      const msg = err instanceof Error ? err.message : "Something went wrong";
+      const { toast } = await import("sonner");
+      toast.error(msg);
+      setTimeout(() => setStatus("idle"), 1600);
+      if (/taken|isn't available/i.test(msg)) setTimeout(onTaken, 900);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mx-auto max-w-[460px] space-y-5" noValidate>
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight">Your details</h2>
+        <p className="mt-0.5 text-sm text-neutral-500">
+          {data.owner.name.split(" ")[0]} will get these with the invite.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name" htmlFor="name" error={errors.name}>
+          <Input
+            id="name"
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={!!errors.name}
+            autoFocus
+          />
+        </Field>
+        <Field label="Email" htmlFor="email" error={errors.email}>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={!!errors.email}
+          />
+        </Field>
+      </div>
+
+      {et.locations.length > 1 ? (
+        <Field label="Where">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {et.locations.map((l, i) => (
+              <button
+                key={`${l.kind}${i}`}
+                type="button"
+                onClick={() => setLocationIndex(i)}
+                className={cn(
+                  "focus-ring flex h-10 items-center gap-2 rounded-[10px] border px-3 text-left text-sm transition-colors",
+                  i === locationIndex
+                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                    : "border-neutral-200 hover:border-neutral-400 dark:border-neutral-800",
+                )}
+              >
+                {locIcon(l.kind)}
+                <span className="truncate">{l.label}</span>
+              </button>
+            ))}
+          </div>
+        </Field>
+      ) : null}
+
+      {et.locations[locationIndex]?.kind === "phone" ? (
+        <Field label="Phone number" htmlFor="phone" error={errors.phone} hint="They'll call you on this number.">
+          <Input
+            id="phone"
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            aria-invalid={!!errors.phone}
+          />
+        </Field>
+      ) : null}
+
+      {et.questions.map((q) => (
+        <Field
+          key={q.id}
+          label={q.label}
+          htmlFor={`q-${q.id}`}
+          error={errors[q.id]}
+          optional={!q.required && q.type !== "checkbox"}
+        >
+          {q.type === "textarea" ? (
+            <Textarea
+              id={`q-${q.id}`}
+              placeholder={q.placeholder}
+              value={String(answers[q.id] ?? "")}
+              onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
+            />
+          ) : q.type === "select" ? (
+            <div className="flex flex-wrap gap-2">
+              {(q.options ?? []).map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => setAnswers({ ...answers, [q.id]: o })}
+                  className={cn(
+                    "focus-ring h-8 rounded-full border px-3 text-[13px] transition-colors",
+                    answers[q.id] === o
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                      : "border-neutral-200 hover:border-neutral-400 dark:border-neutral-800",
+                  )}
+                >
+                  {o}
+                </button>
+              ))}
+            </div>
+          ) : q.type === "checkbox" ? (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+              <input
+                type="checkbox"
+                className="size-4 accent-neutral-900"
+                checked={!!answers[q.id]}
+                onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.checked })}
+              />
+              {q.placeholder ?? "Yes"}
+            </label>
+          ) : (
+            <Input
+              id={`q-${q.id}`}
+              type={q.type === "phone" ? "tel" : "text"}
+              placeholder={q.placeholder}
+              value={String(answers[q.id] ?? "")}
+              onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
+            />
+          )}
+        </Field>
+      ))}
+
+      <Field label="Anything to prepare?" htmlFor="notes" optional>
+        <Textarea
+          id="notes"
+          rows={3}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Share context, links or an agenda"
+        />
+      </Field>
+
+      {siteKey ? <Turnstile siteKey={siteKey} onToken={setTurnstileToken} /> : null}
+
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <Button type="button" variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        <MorphingButton
+          status={status}
+          idleText={et.requiresConfirmation ? "Send request" : "Confirm booking"}
+          loadingText="Booking"
+          successText="Booked"
+          errorText="Try again"
+          className="h-11 min-w-44 rounded-xl"
+          onClick={(e) => {
+            if (status !== "idle") e.preventDefault();
+          }}
+        />
+      </div>
+    </form>
+  );
+}
+
+/* ───────────── confirmation ───────────── */
+
+function Done({
+  data,
+  result,
+  tz,
+  h12,
+  reschedule,
+}: {
+  data: Data;
+  result: { start: number; end: number; status: string; uid?: string; token?: string; location?: unknown };
+  tz: string;
+  h12: boolean;
+  reschedule: boolean;
+}) {
+  const { owner, eventType: et } = data;
+  const pending = result.status === "pending";
+  const loc = result.location as { kind: string; url?: string; address?: string; number?: string } | null | undefined;
+  const where =
+    loc?.kind === "google_meet"
+      ? (loc.url ?? "Google Meet")
+      : loc?.kind === "link"
+        ? loc.url
+        : loc?.kind === "in_person"
+          ? loc.address
+          : loc?.kind === "phone"
+            ? `Phone: ${loc.number}`
+            : null;
+  const manage = result.uid && result.token ? `/booking/${result.uid}?t=${result.token}` : null;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={motionTransitions.springGentle}
+      className="mx-auto flex max-w-md flex-col items-center px-6 py-12 text-center sm:py-16"
+    >
+      <DrawnCheck className={cn("size-14", pending ? "text-amber-500" : "text-[var(--accent)]")} />
+      <h2 className="mt-5 text-2xl font-semibold tracking-tight">
+        {reschedule ? "Moved" : pending ? "Request sent" : "You're booked"}
+      </h2>
+      <p className="mt-2 text-sm text-neutral-500 text-balance">
+        {pending
+          ? `${owner.name.split(" ")[0]} will confirm soon. You'll get an email either way.`
+          : "A calendar invite is on its way to your inbox."}
+      </p>
+
+      <motion.dl
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ ...motionTransitions.springGentle, delay: 0.25 }}
+        className="mt-8 w-full divide-y divide-neutral-100 rounded-2xl border border-neutral-200 text-left text-sm dark:divide-neutral-800 dark:border-neutral-800"
+      >
+        <Row label="What">{reschedule ? et.title : `${et.title} with ${owner.name}`}</Row>
+        <Row label="When">
+          {fmtDay(result.start, tz, "EEEE, MMMM d")}
+          <br />
+          <span className="text-neutral-500">
+            {fmtTime(result.start, tz, h12)} – {fmtTime(result.end, tz, h12)} · {tzOffsetLabel(tz, result.start)}
+          </span>
+        </Row>
+        {where ? (
+          <Row label="Where">
+            {where.startsWith("http") ? (
+              <a href={where} className="break-all text-[var(--accent)] underline-offset-4 hover:underline">
+                {where.replace(/^https?:\/\//, "")}
+              </a>
+            ) : (
+              where
+            )}
+          </Row>
+        ) : null}
+      </motion.dl>
+
+      {manage ? (
+        <p className="mt-6 text-xs text-neutral-500">
+          Need to change something?{" "}
+          <Link
+            href={manage}
+            className="font-medium text-neutral-900 underline-offset-4 hover:underline dark:text-white"
+          >
+            Reschedule or cancel
+          </Link>
+        </p>
+      ) : null}
+    </motion.div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[72px_1fr] gap-3 px-4 py-3">
+      <dt className="text-neutral-500">{label}</dt>
+      <dd className="font-medium">{children}</dd>
+    </div>
+  );
+}

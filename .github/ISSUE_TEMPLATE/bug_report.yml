@@ -1,0 +1,48 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Please don't include secrets, tokens or private calendar URLs.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a link with ...
+        2. Open it in ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: timezones
+    attributes:
+      label: Time zones involved
+      description: Your schedule's time zone and the guest's, if this is about dates or times.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - Deployed on Cloudflare
+        - bun run preview
+        - bun run dev
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant output from the browser console or `wrangler tail`.
+      render: text

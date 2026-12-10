@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-accent: var(--accent, #5b5bd6);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* EasyUI design tokens (their components reference these names) */
+  --color-surface: var(--eu-surface);
+  --color-surface-raised: var(--eu-surface-raised);
+  --color-surface-hover: var(--eu-surface-hover);
+  --color-border: var(--eu-border);
+  --color-border-hover: var(--eu-border-hover);
+  --color-text-primary: var(--eu-text-primary);
+  --color-text-secondary: var(--eu-text-secondary);
+  --color-text-muted: var(--eu-text-muted);
+  --color-text-subtle: var(--eu-text-subtle);
+}
+
+@layer base {
+  :root {
+    --accent: #5b5bd6;
+    color-scheme: light dark;
+    --eu-surface: #ffffff;
+    --eu-surface-raised: #f4f4f5;
+    --eu-surface-hover: #ececee;
+    --eu-border: #e4e4e7;
+    --eu-border-hover: #d4d4d8;
+    --eu-text-primary: #18181b;
+    --eu-text-secondary: #52525b;
+    --eu-text-muted: #71717a;
+    --eu-text-subtle: #a1a1aa;
+  }
+  :root {
+    /* raw names some EasyUI components read directly */
+    --bg: var(--eu-surface);
+    --surface: var(--eu-surface);
+    --surface-raised: var(--eu-surface-raised);
+    --surface-hover: var(--eu-surface-hover);
+    --border: var(--eu-border);
+    --border-hover: var(--eu-border-hover);
+    --text-primary: var(--eu-text-primary);
+    --text-secondary: var(--eu-text-secondary);
+    --text-muted: var(--eu-text-muted);
+    --text-subtle: var(--eu-text-subtle);
+    --indicator-active: var(--eu-text-primary);
+    --shadow-elevated: 0 12px 32px -12px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --eu-surface: #18181b;
+      --eu-surface-raised: #1f1f23;
+      --eu-surface-hover: #27272a;
+      --eu-border: #27272a;
+      --eu-border-hover: #3f3f46;
+      --eu-text-primary: #fafafa;
+      --eu-text-secondary: #a1a1aa;
+      --eu-text-muted: #71717a;
+      --eu-text-subtle: #52525b;
+    }
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 25%, transparent);
+  }
+  :focus-visible {
+    outline: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@utility surface {
+  @apply rounded-2xl border border-neutral-200/80 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.08)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none;
+}
+
+@utility focus-ring {
+  @apply focus-visible:ring-2 focus-visible:ring-neutral-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-neutral-500 dark:focus-visible:ring-offset-neutral-950;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@utility animate-in {
+  animation: rise 0.45s var(--ease-out-soft) both;
+}

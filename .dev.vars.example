@@ -1,0 +1,27 @@
+# Local secrets for `bun run dev` / `bun run preview`. Copy to .dev.vars (gitignored).
+APP_URL=http://localhost:3000
+
+# `openssl rand -base64 32`
+BETTER_AUTH_SECRET=change-me-to-32-bytes-of-randomness
+
+# Google Cloud OAuth client (Web application). Redirect URI:
+# http://localhost:3000/api/auth/callback/google
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# The only Google account allowed to sign in.
+OWNER_EMAIL=you@example.com
+
+# Optional. Without a key, emails are printed to the console instead of sent.
+RESEND_API_KEY=
+EMAIL_FROM=Liber <onboarding@resend.dev>
+
+# Shared secret between the cron trigger and /api/cron.
+CRON_SECRET=dev-cron
+
+# Optional. Time zone for the first schedule created on sign-in (defaults to UTC).
+# OWNER_TIMEZONE=Europe/Berlin
+
+# Optional. Cloudflare's test keys, which always pass. Leave both empty to turn the check off.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+TURNSTILE_SITE_KEY=1x00000000000000000000AA

@@ -1,0 +1,64 @@
+# Wrangler config for Liber.
+#
+# This file works as-is for local development (`bun run dev`, `bun run preview`): local D1 and KV
+# don't need real ids. To deploy, copy it to `wrangler.production.toml` (gitignored), fill in your
+# account id, resource ids and domain, and use `bun run deploy`. See docs/self-hosting.md.
+
+name = "liber"
+# account_id = "<your Cloudflare account id>"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[limits]
+cpu_ms = 10000
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = true
+
+[observability.issues]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "liber"
+database_id = "00000000-0000-0000-0000-000000000000" # `wrangler d1 create liber`
+migrations_dir = "drizzle"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "00000000000000000000000000000000" # `wrangler kv namespace create liber-cache`
+
+# OpenNext calls back into its own worker for revalidation. Must match `name` above.
+[[services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "liber"
+
+# Reminder emails. The cron handler in worker.ts calls /api/cron.
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+APP_URL = "http://localhost:3000"
+EMAIL_FROM = "Liber <onboarding@resend.dev>"
+# OWNER_TIMEZONE = "Europe/Berlin" # time zone for the first schedule; change it later in the dashboard
+
+# Serve the worker on your own domain (the zone must be on the same Cloudflare account).
+# [[routes]]
+# pattern = "book.example.com"
+# custom_domain = true
+
+# Secrets (`wrangler secret put <NAME> -c wrangler.production.toml`):
+#   BETTER_AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAIL, CRON_SECRET,
+#   RESEND_API_KEY (optional), TURNSTILE_SITE_KEY + TURNSTILE_SECRET_KEY (optional, both or neither)
