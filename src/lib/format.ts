@@ -31,7 +31,8 @@ export function tzOffsetLabel(tz: string, at = Date.now()) {
     const part = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "shortOffset" })
       .formatToParts(at)
       .find((p) => p.type === "timeZoneName");
-    return part?.value ?? tz;
+    // Node says "GMT+0" where browsers say "GMT"; normalise so SSR and hydration match.
+    return part?.value.replace(/^GMT[+-]0(?::00)?$/, "GMT") ?? tz;
   } catch {
     return tz;
   }

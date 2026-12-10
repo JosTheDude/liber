@@ -8,6 +8,7 @@ import { Skeleton } from "skullet/react";
 import { BookingCalendar, shiftMonth, ymOf } from "~/components/booking/booking-calendar";
 import { Turnstile } from "~/components/booking/turnstile";
 import { Avatar, Button, DrawnCheck, Field, Input, Segmented, Textarea } from "~/components/kit";
+import { RichText } from "~/components/rich-text";
 import { SocialLinks } from "~/components/socials";
 import { TimezoneSelect } from "~/components/timezone-select";
 import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
@@ -210,8 +211,11 @@ export function BookingFlow({
 
               <AnimatePresence mode="popLayout" initial={false}>
                 {step === "pick" ? (
-                  <React.Fragment key="pick">
+                  // Two keyed motion children, not a Fragment: popLayout needs a real
+                  // element to measure on exit, and a Fragment crashed it ("hasAttribute").
+                  [
                     <motion.section
+                      key="pick-calendar"
                       initial={{ opacity: 0, x: -12 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: -12 }}
@@ -245,9 +249,9 @@ export function BookingFlow({
                           </button>
                         </p>
                       ) : null}
-                    </motion.section>
-
+                    </motion.section>,
                     <motion.section
+                      key="pick-slots"
                       initial={{ opacity: 0, x: 12 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 12 }}
@@ -275,8 +279,8 @@ export function BookingFlow({
                         host={{ name: owner.name, tz: owner.timezone }}
                         tzReady={tzReady}
                       />
-                    </motion.section>
-                  </React.Fragment>
+                    </motion.section>,
+                  ]
                 ) : (
                   <motion.section
                     key="form"
@@ -361,9 +365,10 @@ function InfoPanel({
       </div>
       <h1 className="mt-3 text-[22px] font-semibold leading-tight tracking-tight text-balance">{et.title}</h1>
       {et.description ? (
-        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-          {et.description}
-        </p>
+        <RichText
+          text={et.description}
+          className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400"
+        />
       ) : null}
 
       <ul className="mt-5 space-y-3 text-sm text-neutral-700 dark:text-neutral-300">

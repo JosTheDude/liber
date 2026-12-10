@@ -14,7 +14,13 @@ export function TimezoneSelect({
   onChange: (tz: string) => void;
   className?: string;
 }) {
+  // Intl's zone list and offset names differ between the server (Node) and
+  // browsers, so the first render shows only the city name. That keeps
+  // hydration exact; the full list is built once mounted.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
   const options = React.useMemo(() => {
+    if (!mounted) return [{ value, label: tzCity(value), icon: <Globe /> }];
     const now = Date.now();
     const zones = allTimeZones();
     if (!zones.includes(value)) zones.unshift(value);
@@ -25,7 +31,7 @@ export function TimezoneSelect({
       keywords: [tz, tz.replace(/_/g, " ")],
       icon: <Globe />,
     }));
-  }, [value]);
+  }, [value, mounted]);
   return (
     <Combobox
       aria-label="Time zone"
