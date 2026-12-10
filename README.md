@@ -8,7 +8,7 @@
 <h3>Your own booking page.</h3>
 
 People see when you're actually free, pick a time, and it lands in your calendar.<br>
-Open source and self-hosted, on Cloudflare for about $5 a month.
+Open source and self-hosted on Cloudflare Workers.
 
 <br>
 
@@ -106,17 +106,17 @@ The **[self-hosting guide](docs/self-hosting.md)** covers everything once: Cloud
 <summary><b>Configuration</b></summary>
 <br>
 
-| Variable | Required | What it's for |
-| --- | :---: | --- |
-| `APP_URL` | ✓ | Your public address, e.g. `https://book.example.com` |
-| `OWNER_EMAIL` | ✓ | The Google account that owns this Liber. Nobody else can sign in. |
-| `BETTER_AUTH_SECRET` | ✓ | A long random string (`openssl rand -base64 32`). Protects sign-ins and stored Google tokens. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | ✓ | Your Google OAuth client, with the Calendar API turned on |
-| `CRON_SECRET` | ✓ | A random string that protects the reminder job |
-| `RESEND_API_KEY` | | Sends email through [Resend](https://resend.com). Without it, emails are only logged. |
-| `EMAIL_FROM` | | Sender, e.g. `Liber <book@example.com>` |
-| `OWNER_TIMEZONE` | | Time zone for your first schedule. Defaults to UTC; change it any time. |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | | Adds Cloudflare's [Turnstile](https://www.cloudflare.com/products/turnstile/) bot check to the booking form |
+| Variable                                     | Required | What it's for                                                                                               |
+| -------------------------------------------- | :------: | ----------------------------------------------------------------------------------------------------------- |
+| `APP_URL`                                    |    ✓     | Your public address, e.g. `https://book.example.com`                                                        |
+| `OWNER_EMAIL`                                |    ✓     | The Google account that owns this Liber. Nobody else can sign in.                                           |
+| `BETTER_AUTH_SECRET`                         |    ✓     | A long random string (`openssl rand -base64 32`). Protects sign-ins and stored Google tokens.               |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`   |    ✓     | Your Google OAuth client, with the Calendar API turned on                                                   |
+| `CRON_SECRET`                                |    ✓     | A random string that protects the reminder job                                                              |
+| `RESEND_API_KEY`                             |          | Sends email through [Resend](https://resend.com). Without it, emails are only logged.                       |
+| `EMAIL_FROM`                                 |          | Sender, e.g. `Liber <book@example.com>`                                                                     |
+| `OWNER_TIMEZONE`                             |          | Time zone for your first schedule. Defaults to UTC; change it any time.                                     |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` |          | Adds Cloudflare's [Turnstile](https://www.cloudflare.com/products/turnstile/) bot check to the booking form |
 
 `APP_URL`, `EMAIL_FROM` and `OWNER_TIMEZONE` go under `[vars]` in your wrangler config. The rest are secrets (`bunx wrangler secret put NAME`). For local development, put everything in `.dev.vars`.
 
@@ -126,16 +126,16 @@ The **[self-hosting guide](docs/self-hosting.md)** covers everything once: Cloud
 <summary><b>Scripts</b></summary>
 <br>
 
-| Command | What it does |
-| --- | --- |
-| `bun run dev` | Run locally |
-| `bun run deploy` | Build and deploy to Cloudflare |
-| `bun run preview` | Build and run the production version locally |
-| `bun run test` | Run the tests |
-| `bun run typecheck` | Check types |
-| `bun run check` | Lint and format check (`check:write` to fix) |
-| `bun run db:generate` | Create a migration after changing the schema |
-| `bun run db:migrate:local` / `db:migrate:remote` | Apply migrations locally or in production |
+| Command                                          | What it does                                 |
+| ------------------------------------------------ | -------------------------------------------- |
+| `bun run dev`                                    | Run locally                                  |
+| `bun run deploy`                                 | Build and deploy to Cloudflare               |
+| `bun run preview`                                | Build and run the production version locally |
+| `bun run test`                                   | Run the tests                                |
+| `bun run typecheck`                              | Check types                                  |
+| `bun run check`                                  | Lint and format check (`check:write` to fix) |
+| `bun run db:generate`                            | Create a migration after changing the schema |
+| `bun run db:migrate:local` / `db:migrate:remote` | Apply migrations locally or in production    |
 
 </details>
 

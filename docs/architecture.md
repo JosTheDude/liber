@@ -96,7 +96,6 @@ Guests never sign in. Their manage page is authorized by an unguessable token in
 
 ## Why these choices
 
-- **Workers Paid, not Free**: OpenNext needs `nodejs_compat`, and the worker exceeds the Free plan's size and CPU limits.
 - **No Google SDK**: `googleapis` pulls in Node-only code and bloats the worker, so the Calendar REST API is called with `fetch`.
 - **Single-use links, approval and caps live in the app**, not in Google, so they work the same for every calendar source.
 - **ICS feeds are read-only busy sources**, which covers calendars that can't be connected over OAuth (e.g. a locked-down Workspace account, iCloud, Outlook).

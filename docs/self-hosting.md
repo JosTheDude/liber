@@ -4,7 +4,7 @@ This walks through a production deploy on Cloudflare Workers. It takes about hal
 
 You'll need:
 
-- A Cloudflare account on the **Workers Paid** plan ($5/month). A Next.js worker is too large for the Free plan's size and CPU limits.
+- A Cloudflare account.
 - A domain whose DNS is on that Cloudflare account (for the custom domain and, if you like, email).
 - A Google account that will own the booking page.
 - Optionally, a [Resend](https://resend.com) account for email.
