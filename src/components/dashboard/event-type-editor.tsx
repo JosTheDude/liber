@@ -179,7 +179,12 @@ export function EventTypeEditor({ id }: { id: string | null }) {
                     />
                   </div>
                 </Field>
-                <Field label="Description" htmlFor="desc" optional hint="Shown on the booking page.">
+                <Field
+                  label="Description"
+                  htmlFor="desc"
+                  optional
+                  hint="Shown on the booking page. Supports **bold**, *italic*, [links](https://…) and blank lines between paragraphs."
+                >
                   <Textarea
                     id="desc"
                     rows={3}

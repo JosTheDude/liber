@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { ComponentProps } from "react";
 import { BookingFlow } from "~/components/booking/booking-flow";
 import { Gone } from "~/components/booking/gone";
+import { plainText } from "~/components/rich-text";
 import { env } from "~/env";
 import { api } from "~/trpc/server";
 
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return d
     ? {
         title: { absolute: `${d.eventType.title} · ${d.owner.name}` },
-        description: d.eventType.description || undefined,
+        description: d.eventType.description ? plainText(d.eventType.description) : undefined,
       }
     : {};
 }

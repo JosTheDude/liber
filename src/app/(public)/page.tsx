@@ -2,6 +2,7 @@ import { ArrowUpRight, Clock, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Avatar } from "~/components/kit";
+import { plainText, RichText } from "~/components/rich-text";
 import { SocialLinks } from "~/components/socials";
 import { fmtDuration } from "~/lib/format";
 import { api } from "~/trpc/server";
@@ -10,14 +11,16 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const p = await api.public.profile();
-  return p ? { title: { absolute: `Book time with ${p.name}` }, description: p.bio || undefined } : {};
+  return p
+    ? { title: { absolute: `Book time with ${p.name}` }, description: p.bio ? plainText(p.bio) : undefined }
+    : {};
 }
 
 export default async function Home() {
   const p = await api.public.profile();
   if (!p) {
     return (
-      <main className="grid min-h-dvh place-items-center px-6 text-center">
+      <main className="grid min-h-[calc(100dvh-3.5rem)] place-items-center px-6 text-center">
         <div>
           <p className="font-medium">Liber isn't set up yet.</p>
           <p className="mt-1 text-sm text-neutral-500">
@@ -40,9 +43,10 @@ export default async function Home() {
         <Avatar src={p.avatarUrl} name={p.name} size={72} />
         <h1 className="mt-4 text-2xl font-semibold tracking-tight">{p.name}</h1>
         {p.bio ? (
-          <p className="mt-2 max-w-md text-[15px] leading-relaxed text-neutral-600 text-balance dark:text-neutral-400">
-            {p.bio}
-          </p>
+          <RichText
+            text={p.bio}
+            className="mt-2 max-w-md text-[15px] leading-relaxed text-neutral-600 text-balance dark:text-neutral-400"
+          />
         ) : null}
         <SocialLinks urls={p.socials} className="mt-4" />
       </header>
@@ -58,7 +62,7 @@ export default async function Home() {
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{et.title}</p>
                 {et.description ? (
-                  <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{et.description}</p>
+                  <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{plainText(et.description)}</p>
                 ) : null}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500">
                   <span className="inline-flex items-center gap-1">

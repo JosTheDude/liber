@@ -79,7 +79,12 @@ function Form({ me }: { me: Me }) {
       <Field label="Name" htmlFor="name">
         <Input id="name" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
       </Field>
-      <Field label="Short bio" htmlFor="bio" optional hint="Shown under your name on your public page.">
+      <Field
+        label="Short bio"
+        htmlFor="bio"
+        optional
+        hint="Shown under your name on your public page. Blank lines start a new paragraph. Supports **bold**, *italic* and [links](https://…); web addresses become links on their own."
+      >
         <Textarea id="bio" rows={3} value={d.bio} onChange={(e) => setD({ ...d, bio: e.target.value })} />
       </Field>
       <Field
