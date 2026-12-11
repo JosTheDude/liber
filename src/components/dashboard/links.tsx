@@ -1,8 +1,21 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Copy, CopyPlus, EyeOff, Link2, MoreHorizontal, Plus, Ticket, Trash2, Video } from "lucide-react";
+import {
+  Clock,
+  Copy,
+  CopyPlus,
+  EyeOff,
+  Link2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Ticket,
+  Trash2,
+  Video,
+} from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
@@ -89,6 +102,7 @@ export function LinksPage() {
 function LinkRow({ et }: { et: ET }) {
   const utils = api.useUtils();
   const [menu, setMenu] = React.useState(false);
+  const router = useRouter();
   const toggle = api.owner.toggleEventType.useMutation({
     onMutate: async ({ enabled }) => {
       utils.owner.eventTypes.setData(undefined, (d) => d?.map((x) => (x.id === et.id ? { ...x, enabled } : x)));
@@ -156,6 +170,15 @@ function LinkRow({ et }: { et: ET }) {
                 transition={{ duration: 0.14 }}
                 className="absolute right-0 top-full z-20 mt-1 w-44 origin-top-right rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
               >
+                <MenuItem
+                  onClick={() => {
+                    setMenu(false);
+                    router.push(`/dashboard/links/${et.id}`);
+                  }}
+                  icon={<Pencil className="size-4" />}
+                >
+                  Edit
+                </MenuItem>
                 <MenuItem
                   onClick={() => {
                     void navigator.clipboard.writeText(url);

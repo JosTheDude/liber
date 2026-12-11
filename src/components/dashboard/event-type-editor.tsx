@@ -39,6 +39,7 @@ const blank: Data = {
   dailyCap: null,
   visibility: "public",
   requiresConfirmation: false,
+  askNotes: true,
   questions: [],
   color: COLORS[0]!,
   enabled: true,
@@ -375,6 +376,13 @@ export function EventTypeEditor({ id }: { id: string | null }) {
 
               <Section title="Questions" description="Name and email are always asked.">
                 <Questions value={data.questions} onChange={(v) => set("questions", v)} />
+                <StretchSwitch
+                  checked={data.askNotes}
+                  onChange={(v) => set("askNotes", v)}
+                  label={<span className="text-sm">Ask “Anything to prepare?”</span>}
+                  description="An optional box for context, links or an agenda."
+                  className="mt-4 border-neutral-100 border-t pt-4 dark:border-neutral-800"
+                />
               </Section>
 
               <Section title="Who can book">
@@ -525,7 +533,7 @@ function Locations({ value, onChange }: { value: LocationOption[]; onChange: (v:
     { kind: "link", label: "Video link", icon: <Video className="size-4" /> },
     { kind: "phone", label: "Phone call", icon: <Phone className="size-4" /> },
     { kind: "in_person", label: "In person", icon: <MapPin className="size-4" /> },
-    { kind: "slack_huddle", label: "Slack huddle", icon: <SlackIcon className="size-3.5" /> },
+    { kind: "slack_huddle", label: "Slack Huddle", icon: <SlackIcon className="size-3.5" /> },
   ];
   const update = (i: number, l: LocationOption) => onChange(value.map((x, j) => (j === i ? l : x)));
   return (
@@ -800,7 +808,7 @@ function Preview({ data, owner }: { data: Data; owner: { name: string; avatarUrl
                     : data.locations[0].kind === "phone"
                       ? "Phone call"
                       : data.locations[0].kind === "slack_huddle"
-                        ? "Slack huddle"
+                        ? "Slack Huddle"
                         : data.locations[0].kind === "link"
                           ? "Video call"
                           : "In person"}

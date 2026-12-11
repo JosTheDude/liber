@@ -1,0 +1,1 @@
+ALTER TABLE `event_type` ADD `ask_notes` integer DEFAULT true NOT NULL;

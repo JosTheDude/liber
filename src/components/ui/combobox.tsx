@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { createPortal } from "react-dom";
 import { cn } from "../../lib/utils";
 
 function useControllableState<T>(
@@ -37,26 +38,43 @@ function usePopover({
   open,
   onClose,
   rootRef,
+  popRef,
   height = 340,
 }: {
   open: boolean;
   onClose: (reason: CloseReason) => void;
   rootRef: React.RefObject<HTMLElement | null>;
+  popRef: React.RefObject<HTMLElement | null>;
   height?: number;
 }) {
   const [side, setSide] = React.useState<Side>("bottom");
+  const [rect, setRect] = React.useState<DOMRect | null>(null);
 
+  // The list is portalled to <body> (so cards with overflow-hidden can't clip it)
+  // and positioned against the trigger, following it on scroll and resize.
   React.useLayoutEffect(() => {
     if (!open || !rootRef.current) return;
-    const rect = rootRef.current.getBoundingClientRect();
-    const below = window.innerHeight - rect.bottom;
-    setSide(below < height && rect.top > below ? "top" : "bottom");
+    const place = () => {
+      const r = rootRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom;
+      setSide(below < height && r.top > below ? "top" : "bottom");
+      setRect(r);
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
   }, [open, height, rootRef]);
 
   React.useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) onClose("outside");
+      const t = e.target as Node;
+      if (!rootRef.current?.contains(t) && !popRef.current?.contains(t)) onClose("outside");
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose("escape");
@@ -67,9 +85,9 @@ function usePopover({
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, rootRef]);
+  }, [open, onClose, rootRef, popRef]);
 
-  return side;
+  return { side, rect };
 }
 
 const popoverMotion = (side: Side, align: "start" | "end" = "start") =>
@@ -105,6 +123,12 @@ export interface ComboboxProps {
   align?: "start" | "end";
   disabled?: boolean;
   className?: string;
+  /** Classes for the trigger button (e.g. to embed it in another field). */
+  triggerClassName?: string;
+  /** Classes for the dropdown (e.g. a fixed width wider than the trigger). */
+  popoverClassName?: string;
+  /** Custom trigger content instead of icon + label. */
+  renderValue?: (option: ComboboxOption | undefined) => React.ReactNode;
   "aria-label"?: string;
 }
 
@@ -126,17 +150,22 @@ export function Combobox({
   align = "start",
   disabled,
   className,
+  triggerClassName,
+  popoverClassName,
+  renderValue,
   "aria-label": ariaLabel,
 }: ComboboxProps) {
   const [selected, setSelected] = useControllableState<string | null>(value, defaultValue, onValueChange);
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const popRef = React.useRef<HTMLDivElement>(null);
   const listId = React.useId();
 
-  const side = usePopover({
+  const { side, rect } = usePopover({
     open,
     rootRef,
+    popRef,
     height: 330,
     onClose: (reason) => {
       setOpen(false);
@@ -166,33 +195,42 @@ export function Combobox({
         }}
         className={cn(
           "flex h-10 w-full items-center gap-2.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none transition-colors hover:border-neutral-300 focus-visible:ring-2 focus-visible:ring-neutral-400/40 disabled:pointer-events-none disabled:opacity-50 dark:border-neutral-800 dark:bg-neutral-950 dark:hover:border-neutral-700 dark:focus-visible:ring-neutral-600/50",
-          open && "border-neutral-400 hover:border-neutral-400 dark:border-neutral-600 dark:hover:border-neutral-600"
+          open && "border-neutral-400 hover:border-neutral-400 dark:border-neutral-600 dark:hover:border-neutral-600",
+          triggerClassName
         )}
       >
-        {current?.icon && (
+        {renderValue ? renderValue(current) : null}
+        {!renderValue && current?.icon && (
           <span className="grid size-4 shrink-0 place-items-center text-neutral-500 [&>svg]:size-4">
             {current.icon}
           </span>
         )}
-        <span
+        {renderValue ? null : <span
           className={cn(
             "flex-1 truncate text-left",
             current ? "text-neutral-900 dark:text-neutral-100" : "text-neutral-400 dark:text-neutral-500"
           )}
         >
           {current?.label ?? placeholder}
-        </span>
+        </span>}
         <ChevronsUpDown className="size-4 shrink-0 text-neutral-400" />
       </button>
 
-      <AnimatePresence>
-        {open && (
+      {typeof document !== "undefined" ? createPortal(<AnimatePresence>
+        {open && rect && (
           <motion.div
+            ref={popRef}
             {...popoverMotion(side, align)}
+            style={{
+              position: "fixed",
+              minWidth: rect.width,
+              width: popoverClassName ? undefined : rect.width,
+              ...(side === "top" ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }),
+              ...(align === "end" ? { right: window.innerWidth - rect.right } : { left: rect.left }),
+            }}
             className={cn(
-              "absolute z-50 w-full min-w-[14rem] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg shadow-neutral-900/5 dark:border-neutral-800 dark:bg-neutral-950 dark:shadow-black/40",
-              side === "top" ? "bottom-full mb-2" : "top-full mt-2",
-              align === "end" ? "right-0" : "left-0"
+              "z-[60] min-w-[14rem] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg shadow-neutral-900/5 dark:border-neutral-800 dark:bg-neutral-950 dark:shadow-black/40",
+              popoverClassName
             )}
           >
             <Panel
@@ -209,7 +247,7 @@ export function Combobox({
             />
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body) : null}
     </div>
   );
 }

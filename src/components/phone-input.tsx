@@ -7,8 +7,8 @@ import {
   getCountryCallingCode,
   parsePhoneNumberFromString,
 } from "libphonenumber-js/min";
-import { ChevronDown } from "lucide-react";
 import * as React from "react";
+import { Combobox, type ComboboxOption } from "~/components/ui/combobox";
 import { cn } from "~/lib/utils";
 
 const flag = (cc: string) => String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
@@ -21,6 +21,22 @@ function countries() {
     .map((code) => ({ code, name: names.of(code) ?? code, dial: getCountryCallingCode(code) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return countryList;
+}
+
+let optionList: ComboboxOption[] | undefined;
+function countryOptions() {
+  optionList ??= countries().map((c) => ({
+    value: c.code,
+    label: c.name,
+    description: `+${c.dial}`,
+    icon: (
+      <span aria-hidden className="text-base leading-none">
+        {flag(c.code)}
+      </span>
+    ),
+    keywords: [c.code, `+${c.dial}`, c.dial],
+  }));
+  return optionList;
 }
 
 const isCountry = (c: string | null | undefined): c is CountryCode =>
@@ -87,29 +103,29 @@ export function PhoneInput({
         invalid && "border-red-400 focus-within:ring-red-500/10 dark:border-red-400",
       )}
     >
-      <label className="relative flex shrink-0 cursor-pointer items-center gap-1.5 border-neutral-200 border-r pr-2 pl-3 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300">
-        <span aria-hidden className="text-base leading-none">
-          {flag(country)}
-        </span>
-        <span className="tabular-nums">+{dial}</span>
-        <ChevronDown aria-hidden className="size-3.5 text-neutral-400" />
-        <select
-          aria-label="Country code"
-          value={country}
-          onChange={(e) => {
-            const cc = e.target.value as CountryCode;
-            setCountry(cc);
-            emit(cc, national);
-          }}
-          className="absolute inset-0 cursor-pointer appearance-none opacity-0"
-        >
-          {countries().map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.name} (+{c.dial})
-            </option>
-          ))}
-        </select>
-      </label>
+      <Combobox
+        aria-label="Country code"
+        options={countryOptions()}
+        value={country}
+        onValueChange={(v) => {
+          if (!v) return;
+          setCountry(v as CountryCode);
+          emit(v as CountryCode, national);
+        }}
+        searchPlaceholder="Search country or code…"
+        emptyText="No matching country"
+        className="h-full w-auto shrink-0"
+        popoverClassName="w-72"
+        triggerClassName="h-full w-auto gap-1.5 rounded-none rounded-l-[9px] border-0 border-neutral-200 border-r bg-transparent pr-2 pl-3 hover:bg-neutral-50 focus-visible:ring-0 dark:border-neutral-800 dark:bg-transparent dark:hover:bg-neutral-800/50"
+        renderValue={() => (
+          <>
+            <span aria-hidden className="text-base leading-none">
+              {flag(country)}
+            </span>
+            <span className="text-neutral-700 tabular-nums dark:text-neutral-300">+{dial}</span>
+          </>
+        )}
+      />
       <input
         id={id}
         type="tel"

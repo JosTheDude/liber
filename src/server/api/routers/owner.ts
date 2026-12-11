@@ -59,6 +59,7 @@ const eventTypeInput = z
     dailyCap: z.number().int().min(1).max(100).nullable(),
     visibility: z.enum(["public", "unlisted", "single_use"]),
     requiresConfirmation: z.boolean(),
+    askNotes: z.boolean().default(true),
     questions: z.array(question).max(20),
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
     enabled: z.boolean(),

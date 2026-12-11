@@ -759,23 +759,46 @@ function DetailsForm({
 
       {et.locations.length > 1 ? (
         <Field label="Where">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {et.locations.map((l, i) => (
-              <button
-                key={`${l.kind}${i}`}
-                type="button"
-                onClick={() => setLocationIndex(i)}
-                className={cn(
-                  "focus-ring flex h-10 items-center gap-2 rounded-[10px] border px-3 text-left text-sm transition-colors",
-                  i === locationIndex
-                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                    : "border-neutral-200 hover:border-neutral-400 dark:border-neutral-800",
-                )}
-              >
-                {locIcon(l.kind)}
-                <span className="truncate">{l.label}</span>
-              </button>
-            ))}
+          <div
+            className={cn(
+              "grid gap-2",
+              et.locations.length === 3 ? "grid-cols-3" : et.locations.length > 4 ? "grid-cols-3" : "grid-cols-2",
+            )}
+          >
+            {et.locations.map((l, i) => {
+              const on = i === locationIndex;
+              return (
+                <button
+                  key={`${l.kind}${i}`}
+                  type="button"
+                  aria-pressed={on}
+                  title={l.label}
+                  onClick={() => setLocationIndex(i)}
+                  className={cn(
+                    "focus-ring flex min-w-0 flex-col items-start gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors duration-150",
+                    on
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                      : "border-neutral-200 text-neutral-700 hover:border-neutral-400 dark:border-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-600",
+                  )}
+                >
+                  <span className={cn("grid size-4 place-items-center", !on && "text-neutral-400")}>
+                    {locIcon(l.kind)}
+                  </span>
+                  <span className="w-full min-w-0">
+                    <span className="block truncate font-medium text-[13px] leading-tight">{l.title}</span>
+                    <span
+                      className={cn(
+                        "mt-0.5 block truncate text-xs leading-tight",
+                        on ? "text-white/60 dark:text-neutral-900/55" : "text-neutral-400 dark:text-neutral-500",
+                        !l.detail && "invisible",
+                      )}
+                    >
+                      {l.detail ?? "–"}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </Field>
       ) : null}
@@ -877,15 +900,17 @@ function DetailsForm({
         </Field>
       ))}
 
-      <Field label="Anything to prepare?" htmlFor="notes" optional>
-        <Textarea
-          id="notes"
-          rows={3}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Share context, links or an agenda"
-        />
-      </Field>
+      {et.askNotes ? (
+        <Field label="Anything to prepare?" htmlFor="notes" optional>
+          <Textarea
+            id="notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Share context, links or an agenda"
+          />
+        </Field>
+      ) : null}
 
       {siteKey ? <Turnstile siteKey={siteKey} onToken={setTurnstileToken} /> : null}
 
@@ -940,7 +965,7 @@ function Done({
           : loc?.kind === "phone"
             ? `Phone: ${loc.number}`
             : loc?.kind === "slack_huddle"
-              ? `Slack huddle with ${loc.username}${loc.workspace ? ` (${loc.workspace})` : ""}`
+              ? `Slack Huddle with ${loc.username}${loc.workspace ? ` (${loc.workspace})` : ""}`
               : null;
   const manage = result.uid && result.token ? `/booking/${result.uid}?t=${result.token}` : null;
   return (

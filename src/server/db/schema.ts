@@ -225,6 +225,8 @@ export const eventType = sqliteTable(
       .notNull()
       .default("public"),
     requiresConfirmation: integer("requires_confirmation", { mode: "boolean" }).notNull().default(false),
+    /** Show the "Anything to prepare?" box on the booking form. */
+    askNotes: integer("ask_notes", { mode: "boolean" }).notNull().default(true),
     questions: text("questions", { mode: "json" }).$type<Question[]>().notNull().default([]),
     color: text("color").notNull().default("#5b5bd6"),
     position: integer("position").notNull().default(0),

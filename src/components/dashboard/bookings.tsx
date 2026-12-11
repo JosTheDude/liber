@@ -305,7 +305,7 @@ function Row({
                       : loc.kind === "in_person"
                         ? loc.address
                         : loc.kind === "slack_huddle"
-                          ? `Slack huddle · ${loc.username}${loc.workspace ? ` (${loc.workspace})` : ""}`
+                          ? `Slack Huddle · ${loc.username}${loc.workspace ? ` (${loc.workspace})` : ""}`
                           : ""}
                   </span>
                 ) : null}

@@ -22,6 +22,13 @@
       "when": 1796945055397,
       "tag": "0002_week_start",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797002303178,
+      "tag": "0003_ask_notes",
+      "breakpoints": true
     }
   ]
 }

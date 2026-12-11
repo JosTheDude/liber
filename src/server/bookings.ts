@@ -34,7 +34,7 @@ export function locationLabel(l: BookingLocation | LocationOption | null | undef
       return l.address;
     case "slack_huddle": {
       const where = l.workspace ? ` (${l.workspace})` : "";
-      return "username" in l ? `Slack huddle with ${l.username}${where}` : `Slack huddle${where}`;
+      return "username" in l ? `Slack Huddle with ${l.username}${where}` : `Slack Huddle${where}`;
     }
   }
 }
@@ -310,7 +310,7 @@ export async function createBooking(db: DB, kv: KVNamespace, input: CreateBookin
       status, booker_name, booker_email, booker_tz, notes, answers, location, manage_token_hash,
       single_use_link_id, reschedule_count, created_at, updated_at)
     SELECT ${id}, ${uid}, ${owner.user.id}, ${et.id}, ${et.title}, ${input.start}, ${end}, ${blockStart}, ${blockEnd},
-      ${status}, ${input.name.trim()}, ${input.email.trim().toLowerCase()}, ${input.timeZone}, ${input.notes?.trim() || null},
+      ${status}, ${input.name.trim()}, ${input.email.trim().toLowerCase()}, ${input.timeZone}, ${(et.askNotes && input.notes?.trim()) || null},
       ${JSON.stringify(input.answers)}, ${location ? JSON.stringify(location) : null}, ${await sha256(token)},
       ${singleUse?.id ?? null}, 0, ${now}, ${now}
     WHERE NOT EXISTS (

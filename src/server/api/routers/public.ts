@@ -31,10 +31,19 @@ function publicEventType(et: typeof schema.eventType.$inferSelect) {
       kind: l.kind,
       label: l.kind === "link" ? (l.label ?? "Video call") : locationLabel(l),
       workspace: l.kind === "slack_huddle" ? l.workspace : undefined,
+      // Short name + optional detail, for the "Where" picker.
+      title:
+        l.kind === "link"
+          ? (l.label ?? "Video call")
+          : { google_meet: "Google Meet", phone: "Phone call", in_person: "In person", slack_huddle: "Slack Huddle" }[
+              l.kind
+            ],
+      detail: l.kind === "slack_huddle" ? l.workspace || undefined : l.kind === "in_person" ? l.address : undefined,
     })),
     questions: et.questions,
     color: et.color,
     requiresConfirmation: et.requiresConfirmation,
+    askNotes: et.askNotes,
     visibility: et.visibility,
   };
 }
