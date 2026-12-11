@@ -12,6 +12,7 @@ import { Avatar, Button, Field, Input, Segmented, Select, Textarea } from "~/com
 import { SlackIcon } from "~/components/socials";
 import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
 import { StretchSwitch } from "~/components/ui/StretchSwitch";
+import { DEFAULT_EVENT_TITLE, EVENT_TITLE_TOKENS, renderEventTitle } from "~/lib/event-title";
 import { fmtDuration } from "~/lib/format";
 import { motionTransitions } from "~/lib/motion-tokens";
 import { cn } from "~/lib/utils";
@@ -40,6 +41,7 @@ const blank: Data = {
   visibility: "public",
   requiresConfirmation: false,
   askNotes: true,
+  eventTitle: null,
   questions: [],
   color: COLORS[0]!,
   enabled: true,
@@ -261,6 +263,12 @@ export function EventTypeEditor({ id }: { id: string | null }) {
                   onChange={(v) => set("destinationCalendarId", v)}
                   accounts={calendars.data?.accounts ?? []}
                 />
+                <EventTitleField
+                  value={data.eventTitle ?? ""}
+                  onChange={(v) => set("eventTitle", v || null)}
+                  link={data.title}
+                  host={me.data?.name ?? ""}
+                />
               </Section>
 
               <Section title="When">
@@ -478,6 +486,73 @@ function CalendarPicker({
           </optgroup>
         ))}
       </Select>
+    </Field>
+  );
+}
+
+function EventTitleField({
+  value,
+  onChange,
+  link,
+  host,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  link: string;
+  host: string;
+}) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  const insert = (token: string) => {
+    const el = ref.current;
+    const text = value;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? start;
+    const before = text.slice(0, start);
+    const pad = before && !/\s$/.test(before) ? " " : "";
+    const next = `${before}${pad}${token}${text.slice(end)}`;
+    onChange(next);
+    const caret = start + pad.length + token.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  };
+  const sample = renderEventTitle(value, { name: "Sam Rivera", link: link || "Your link", host: host || "You" });
+  return (
+    <Field
+      label="Calendar event title"
+      htmlFor="evtitle"
+      className="mt-4"
+      hint={
+        <>
+          Shows as <span className="font-medium text-neutral-700 dark:text-neutral-300">“{sample}”</span>. Your guest
+          sees this title too.
+        </>
+      }
+    >
+      <Input
+        ref={ref}
+        id="evtitle"
+        value={value}
+        maxLength={120}
+        placeholder={DEFAULT_EVENT_TITLE}
+        onChange={(e) => onChange(e.target.value)}
+        spellCheck={false}
+      />
+      <div className="flex flex-wrap gap-1.5 pt-0.5">
+        {EVENT_TITLE_TOKENS.map((t) => (
+          <button
+            key={t.token}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => insert(t.token)}
+            className="focus-ring inline-flex h-7 items-center gap-1 rounded-full border border-neutral-200 px-2.5 text-neutral-600 text-xs transition-colors hover:border-neutral-400 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:hover:border-neutral-600 dark:hover:text-white"
+          >
+            <Plus className="size-3" />
+            {t.label}
+          </button>
+        ))}
+      </div>
     </Field>
   );
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `event_type` ADD `event_title` text;

@@ -60,6 +60,12 @@ const eventTypeInput = z
     visibility: z.enum(["public", "unlisted", "single_use"]),
     requiresConfirmation: z.boolean(),
     askNotes: z.boolean().default(true),
+    eventTitle: z
+      .string()
+      .trim()
+      .max(120)
+      .nullish()
+      .transform((v) => v || null),
     questions: z.array(question).max(20),
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
     enabled: z.boolean(),

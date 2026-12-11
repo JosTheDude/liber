@@ -3,6 +3,7 @@ import "server-only";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { env } from "~/env";
+import { renderEventTitle } from "~/lib/event-title";
 import { addDays, DAY, HOUR, localDate, MIN, subtractInterval } from "~/lib/time";
 import { bumpBusyVersion, CalendarUnavailable, getBusy } from "~/server/busy";
 import { accessToken, deleteEvent, insertEvent, meetUrl, patchEventTimes } from "~/server/calendar/google";
@@ -170,7 +171,7 @@ async function pushToGoogle(db: DB, owner: Owner, b: Booking, et: EventType | nu
   const token = await accessToken(cal.accountId, owner.user.id);
   const loc = b.location;
   const ev = await insertEvent(token, cal.externalId, {
-    summary: `${b.title} · ${b.bookerName}`,
+    summary: renderEventTitle(et?.eventTitle, { name: b.bookerName, link: b.title, host: owner.profile.name }),
     description: eventDescription(b, et, manage),
     start: b.startAt,
     end: b.endAt,
