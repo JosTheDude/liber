@@ -640,6 +640,86 @@ function SlotColumn({
 
 /* ───────────── details form ───────────── */
 
+/** Animates its height to fit its content, so fields slide open and closed. */
+function AutoHeight({ children }: { children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [height, setHeight] = React.useState<number | "auto">("auto");
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <motion.div
+      initial={false}
+      animate={{ height }}
+      transition={{ type: "spring", stiffness: 420, damping: 40, mass: 0.7 }}
+      // Bleed 4px so focus rings aren't clipped while the box is overflow-hidden.
+      className="-mx-1 overflow-hidden px-1"
+    >
+      <div ref={ref} className="relative pb-1">
+        {children}
+      </div>
+    </motion.div>
+  );
+}
+
+type Loc = Data["eventType"]["locations"][number];
+
+/** Segmented control for "Where": one row with a sliding highlight, stacked on phones. */
+function WherePicker({
+  locations,
+  value,
+  onChange,
+}: {
+  locations: Loc[];
+  value: number;
+  onChange: (i: number) => void;
+}) {
+  const id = React.useId();
+  return (
+    <div
+      className={cn(
+        "flex gap-0.5 rounded-xl bg-neutral-100 p-1 dark:bg-neutral-800/70",
+        // Two fit side by side even on phones; three or more stack there.
+        locations.length > 2 && "flex-col sm:flex-row",
+      )}
+    >
+      {locations.map((l, i) => {
+        const on = i === value;
+        return (
+          <button
+            key={`${l.kind}${i}`}
+            type="button"
+            aria-pressed={on}
+            title={l.label}
+            onClick={() => onChange(i)}
+            className={cn(
+              "focus-ring relative flex min-w-0 items-center gap-2 rounded-[9px] px-3 font-medium text-[13px] transition-colors duration-150 sm:h-9 sm:flex-1 sm:justify-center",
+              locations.length > 2 ? "h-11" : "h-10 flex-1 justify-center",
+              on
+                ? "text-neutral-900 dark:text-white"
+                : "text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200",
+            )}
+          >
+            {on && (
+              <motion.span
+                layoutId={`${id}-where`}
+                transition={motionTransitions.springSnappy}
+                className="absolute inset-0 rounded-[9px] bg-white shadow-sm ring-1 ring-black/5 dark:bg-neutral-700 dark:ring-white/5"
+              />
+            )}
+            <span className="relative grid size-4 shrink-0 place-items-center [&>svg]:size-3.5">{locIcon(l.kind)}</span>
+            <span className="relative truncate">{l.title}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function DetailsForm({
   data,
   duration,
@@ -757,84 +837,88 @@ function DetailsForm({
         </Field>
       </div>
 
-      {et.locations.length > 1 ? (
-        <Field label="Where">
-          <div
-            className={cn(
-              "grid gap-2",
-              et.locations.length === 3 ? "grid-cols-3" : et.locations.length > 4 ? "grid-cols-3" : "grid-cols-2",
-            )}
-          >
-            {et.locations.map((l, i) => {
-              const on = i === locationIndex;
-              return (
-                <button
-                  key={`${l.kind}${i}`}
-                  type="button"
-                  aria-pressed={on}
-                  title={l.label}
-                  onClick={() => setLocationIndex(i)}
-                  className={cn(
-                    "focus-ring flex min-w-0 flex-col items-start gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors duration-150",
-                    on
-                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                      : "border-neutral-200 text-neutral-700 hover:border-neutral-400 dark:border-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-600",
-                  )}
-                >
-                  <span className={cn("grid size-4 place-items-center", !on && "text-neutral-400")}>
-                    {locIcon(l.kind)}
-                  </span>
-                  <span className="w-full min-w-0">
-                    <span className="block truncate font-medium text-[13px] leading-tight">{l.title}</span>
-                    <span
-                      className={cn(
-                        "mt-0.5 block truncate text-xs leading-tight",
-                        on ? "text-white/60 dark:text-neutral-900/55" : "text-neutral-400 dark:text-neutral-500",
-                        !l.detail && "invisible",
-                      )}
+      {et.locations.length ? (
+        <div>
+          {et.locations.length > 1 ? (
+            <Field label="Where">
+              <WherePicker locations={et.locations} value={locationIndex} onChange={setLocationIndex} />
+            </Field>
+          ) : null}
+          <AutoHeight>
+            <AnimatePresence mode="popLayout" initial={false}>
+              {(() => {
+                const loc = et.locations[locationIndex];
+                if (!loc) return null;
+                const first = data.owner.name.split(" ")[0];
+                // Only pad above when there's a picker to separate from.
+                const gap = et.locations.length > 1 ? "pt-4" : "";
+                const body =
+                  loc.kind === "phone" ? (
+                    <Field
+                      label="Phone number"
+                      htmlFor="phone"
+                      error={errors.phone}
+                      hint={`${first} will call you on this number.`}
                     >
-                      {l.detail ?? "–"}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </Field>
-      ) : null}
-
-      {et.locations[locationIndex]?.kind === "phone" ? (
-        <Field label="Phone number" htmlFor="phone" error={errors.phone} hint="They'll call you on this number.">
-          <PhoneInput id="phone" value={phone} onChange={setPhone} defaultCountry={country} invalid={!!errors.phone} />
-        </Field>
-      ) : null}
-
-      {et.locations[locationIndex]?.kind === "slack_huddle" ? (
-        <Field
-          label="Slack username"
-          htmlFor="slack"
-          error={errors.slack}
-          hint={`${data.owner.name.split(" ")[0]} will start a huddle with you${
-            et.locations[locationIndex]?.workspace
-              ? ` in the ${et.locations[locationIndex]?.workspace} Slack`
-              : " on Slack"
-          }.`}
-        >
-          <div className="relative">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-400">@</span>
-            <Input
-              id="slack"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              className="pl-7"
-              placeholder="username"
-              value={slack}
-              onChange={(e) => setSlack(e.target.value.replace(/^@/, ""))}
-              aria-invalid={!!errors.slack}
-            />
-          </div>
-        </Field>
+                      <PhoneInput
+                        id="phone"
+                        value={phone}
+                        onChange={setPhone}
+                        defaultCountry={country}
+                        invalid={!!errors.phone}
+                      />
+                    </Field>
+                  ) : loc.kind === "slack_huddle" ? (
+                    <Field
+                      label="Slack username"
+                      htmlFor="slack"
+                      error={errors.slack}
+                      hint={`${first} will start a huddle with you${loc.workspace ? ` in the ${loc.workspace} Slack` : " on Slack"}.`}
+                    >
+                      <div className="relative">
+                        <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-400">
+                          @
+                        </span>
+                        <Input
+                          id="slack"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          className="pl-7"
+                          placeholder="username"
+                          value={slack}
+                          onChange={(e) => setSlack(e.target.value.replace(/^@/, ""))}
+                          aria-invalid={!!errors.slack}
+                        />
+                      </div>
+                    </Field>
+                  ) : et.locations.length > 1 ? (
+                    <p className="flex items-start gap-2 text-neutral-500 text-xs">
+                      <span className="mt-px shrink-0 text-neutral-400 [&>svg]:size-3.5">{locIcon(loc.kind)}</span>
+                      {loc.kind === "in_person"
+                        ? loc.detail
+                        : loc.kind === "google_meet"
+                          ? "A Google Meet link comes with the invite."
+                          : "The call link comes with the invite."}
+                    </p>
+                  ) : null;
+                if (!body) return null;
+                return (
+                  <motion.div
+                    key={`${loc.kind}-${locationIndex}`}
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                    transition={motionTransitions.springSnappy}
+                    className={gap}
+                  >
+                    {body}
+                  </motion.div>
+                );
+              })()}
+            </AnimatePresence>
+          </AutoHeight>
+        </div>
       ) : null}
 
       {et.questions.map((q) => (
