@@ -83,3 +83,10 @@ export const hhmmToMinutes = (s: string) => {
   const [h, m] = s.split(":").map(Number);
   return (h ?? 0) * 60 + (m ?? 0);
 };
+
+/** "A", "A or B", "A, B, or C". */
+export function orList(items: string[]) {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} or ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, or ${items.at(-1)}`;
+}

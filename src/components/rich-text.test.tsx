@@ -19,6 +19,15 @@ describe("RichText", () => {
     expect(out).toContain('href="https://x.dev/a"');
   });
 
+  it("links phone numbers but not dates or years", () => {
+    const out = html("call +1 (646) 907-9691 or 646-907-9691 or +44 20 7946 0958. Since 2024-2025, on 2026-12-11.");
+    expect(out).toContain('href="tel:+16469079691"');
+    expect(out).toContain(">+1 (646) 907-9691</a>");
+    expect(out).toContain('href="tel:6469079691"');
+    expect(out).toContain('href="tel:+442079460958"');
+    expect(out.match(/tel:/g)).toHaveLength(3);
+  });
+
   it("formats bold, italic and code but leaves snake_case alone", () => {
     const out = html("**hi** *there* `x` my_var_name");
     expect(out).toContain("<strong");

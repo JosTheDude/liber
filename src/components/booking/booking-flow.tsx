@@ -12,7 +12,17 @@ import { RichText } from "~/components/rich-text";
 import { SocialLinks } from "~/components/socials";
 import { TimezoneSelect } from "~/components/timezone-select";
 import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
-import { fmtDay, fmtDuration, fmtTime, fmtTimeParts, guessTimeZone, tzCity, tzGap, tzOffsetLabel } from "~/lib/format";
+import {
+  fmtDay,
+  fmtDuration,
+  fmtTime,
+  fmtTimeParts,
+  guessTimeZone,
+  orList,
+  tzCity,
+  tzGap,
+  tzOffsetLabel,
+} from "~/lib/format";
 import { motionTransitions } from "~/lib/motion-tokens";
 import { isValidTimeZone, localDate, wallToUtc } from "~/lib/time";
 import { cn } from "~/lib/utils";
@@ -317,11 +327,16 @@ export function BookingFlow({
         </AnimatePresence>
       </motion.div>
 
-      <p className="mt-6 text-center text-xs text-neutral-400">
-        <Link href="/" className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
-          More ways to meet {owner.name.split(" ")[0]}
+      <div className="mt-8 flex justify-center">
+        <Link
+          href="/"
+          className="focus-ring group inline-flex items-center gap-2 rounded-full border border-neutral-200/80 bg-white py-1 pr-3.5 pl-1 text-[13px] text-neutral-600 shadow-xs transition-colors duration-150 hover:border-neutral-300 hover:text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-white"
+        >
+          <Avatar src={owner.avatarUrl} name={owner.name} size={22} />
+          <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+          All of {owner.name.split(" ")[0]}'s booking links
         </Link>
-      </p>
+      </div>
     </div>
   );
 }
@@ -401,11 +416,7 @@ function InfoPanel({
         {et.locations.length ? (
           <li className="flex items-start gap-2.5">
             <span className="mt-0.5 text-neutral-400">{locIcon(et.locations[0]!.kind)}</span>
-            <span>
-              {et.locations.length > 1
-                ? "You choose: " + et.locations.map((l) => l.label).join(", ")
-                : et.locations[0]!.label}
-            </span>
+            <span>{orList(et.locations.map((l) => l.label))}</span>
           </li>
         ) : null}
         {et.requiresConfirmation ? (

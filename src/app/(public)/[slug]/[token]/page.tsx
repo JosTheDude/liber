@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BookingFlow } from "~/components/booking/booking-flow";
 import { Gone } from "~/components/booking/gone";
@@ -5,6 +6,8 @@ import { env } from "~/env";
 import { api } from "~/trpc/server";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Your invite", robots: { index: false, follow: false } };
 
 export default async function InvitePage({ params }: { params: Promise<{ slug: string; token: string }> }) {
   const { slug, token } = await params;

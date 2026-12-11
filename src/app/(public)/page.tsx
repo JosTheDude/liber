@@ -5,15 +5,23 @@ import { Avatar } from "~/components/kit";
 import { plainText, RichText } from "~/components/rich-text";
 import { SocialLinks } from "~/components/socials";
 import { fmtDuration } from "~/lib/format";
+import { pageMeta } from "~/server/meta";
 import { api } from "~/trpc/server";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const p = await api.public.profile();
-  return p
-    ? { title: { absolute: `Book time with ${p.name}` }, description: p.bio ? plainText(p.bio) : undefined }
-    : {};
+  if (!p) return { robots: { index: false } };
+  const links = p.eventTypes.map((e) => e.title);
+  return pageMeta({
+    title: `Book time with ${p.name}`,
+    description: p.bio
+      ? plainText(p.bio).slice(0, 200)
+      : `Pick a time to meet ${p.name}${links.length ? `: ${links.slice(0, 3).join(", ")}` : ""}.`,
+    path: "/",
+    siteName: `Book time with ${p.name}`,
+  });
 }
 
 export default async function Home() {

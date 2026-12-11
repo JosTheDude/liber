@@ -5,6 +5,8 @@ import { BookingFlow } from "~/components/booking/booking-flow";
 import { Gone } from "~/components/booking/gone";
 import { plainText } from "~/components/rich-text";
 import { env } from "~/env";
+import { fmtDuration } from "~/lib/format";
+import { pageMeta } from "~/server/meta";
 import { api } from "~/trpc/server";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +16,17 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ resche
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const d = await api.public.eventType({ slug });
-  return d
-    ? {
-        title: { absolute: `${d.eventType.title} · ${d.owner.name}` },
-        description: d.eventType.description ? plainText(d.eventType.description) : undefined,
-      }
-    : {};
+  if (!d) return { robots: { index: false } };
+  return pageMeta({
+    title: `${d.eventType.title} · ${d.owner.name}`,
+    description: d.eventType.description
+      ? plainText(d.eventType.description).slice(0, 200)
+      : `Book ${fmtDuration(d.eventType.defaultDuration)} with ${d.owner.name}.`,
+    path: `/${d.eventType.slug}`,
+    siteName: `Book time with ${d.owner.name}`,
+    // Unlisted and invite-only links shouldn't show up in search results.
+    index: d.eventType.visibility === "public",
+  });
 }
 
 export default async function Page({ params, searchParams }: Props) {

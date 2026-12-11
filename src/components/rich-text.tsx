@@ -5,22 +5,22 @@ import { cn } from "~/lib/utils";
  * A small, safe subset of Markdown for bios and link descriptions:
  * paragraphs (blank line), line breaks, **bold**, *italic*, `code`,
  * (no _underscore_ italics, so snake_case words stay intact),
- * [text](https://…) and bare URLs / emails, which become links.
+ * [text](https://…) and bare URLs / emails / phone numbers, which become links.
  * It builds React elements directly, so no HTML from the text is ever rendered.
  */
 
 const TOKEN =
-  /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|`([^`\n]+)`|((?:https?:\/\/)[^\s<]+[^\s<.,:;!?)\]'"])|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g;
+  /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|`([^`\n]+)`|((?:https?:\/\/)[^\s<]+[^\s<.,:;!?)\]'"])|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?<![\w+])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]\d{3,4}(?!\w))/g;
 
 const linkClass =
   "font-medium text-neutral-800 underline decoration-neutral-300 underline-offset-[3px] transition-colors hover:decoration-[var(--accent,currentColor)] dark:text-neutral-200 dark:decoration-neutral-600";
 
 function Anchor({ href, children }: { href: string; children: React.ReactNode }) {
-  const external = !href.startsWith("mailto:");
+  const external = !href.startsWith("mailto:") && !href.startsWith("tel:");
   return (
     <a
       href={href}
-      className={linkClass}
+      className={cn(linkClass, href.startsWith("tel:") && "whitespace-nowrap")}
       target={external ? "_blank" : undefined}
       rel={external ? "noreferrer" : undefined}
     >
@@ -36,7 +36,7 @@ function inline(text: string, key: string): React.ReactNode[] {
   for (const m of text.matchAll(TOKEN)) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const k = `${key}-${i++}`;
-    const [, label, href, b1, b2, em, code, url, email] = m;
+    const [, label, href, b1, b2, em, code, url, email, phone] = m;
     if (label && href)
       out.push(
         <Anchor key={k} href={href}>
@@ -68,6 +68,13 @@ function inline(text: string, key: string): React.ReactNode[] {
           {email}
         </Anchor>,
       );
+    else if (phone && phone.replace(/\D/g, "").length >= 7)
+      out.push(
+        <Anchor key={k} href={`tel:${phone.trim().startsWith("+") ? "+" : ""}${phone.replace(/\D/g, "")}`}>
+          {phone}
+        </Anchor>,
+      );
+    else out.push(m[0]);
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));

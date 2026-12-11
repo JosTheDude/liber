@@ -9,6 +9,9 @@ import { Providers } from "~/components/providers";
 export const metadata: Metadata = {
   title: { default: "Book a time", template: "%s · Book a time" },
   description: "Pick a time that works for you.",
+  applicationName: "Liber",
+  generator: "Liber",
+  formatDetection: { telephone: false, email: false, address: false },
   icons: [
     { rel: "icon", url: "/icon.svg", type: "image/svg+xml" },
     { rel: "apple-touch-icon", url: "/apple-touch-icon.png", sizes: "180x180" },
