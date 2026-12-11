@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { BookingFlow } from "~/components/booking/booking-flow";
 import { Gone } from "~/components/booking/gone";
@@ -17,5 +18,12 @@ export default async function InvitePage({ params }: { params: Promise<{ slug: s
     return (
       <Gone title="This invite was already used" body="Each personal link books one meeting. Ask for a new one." />
     );
-  return <BookingFlow data={data} inviteToken={token} turnstileSiteKey={env.TURNSTILE_SITE_KEY} />;
+  return (
+    <BookingFlow
+      data={data}
+      inviteToken={token}
+      turnstileSiteKey={env.TURNSTILE_SITE_KEY}
+      country={(await headers()).get("cf-ipcountry")}
+    />
+  );
 }

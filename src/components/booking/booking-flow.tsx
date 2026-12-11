@@ -8,8 +8,9 @@ import { Skeleton } from "skullet/react";
 import { BookingCalendar, shiftMonth, ymOf } from "~/components/booking/booking-calendar";
 import { Turnstile } from "~/components/booking/turnstile";
 import { Avatar, Button, DrawnCheck, Field, Input, Segmented, Textarea } from "~/components/kit";
+import { isValidPhone, PhoneInput } from "~/components/phone-input";
 import { RichText } from "~/components/rich-text";
-import { SocialLinks } from "~/components/socials";
+import { SlackIcon, SocialLinks } from "~/components/socials";
 import { TimezoneSelect } from "~/components/timezone-select";
 import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
 import {
@@ -38,6 +39,8 @@ const locIcon = (kind: string) =>
     <Video className="size-4" />
   ) : kind === "phone" ? (
     <Phone className="size-4" />
+  ) : kind === "slack_huddle" ? (
+    <SlackIcon className="size-3.5" />
   ) : (
     <MapPin className="size-4" />
   );
@@ -67,9 +70,12 @@ export function BookingFlow({
   inviteToken,
   reschedule,
   turnstileSiteKey,
+  country,
 }: {
   data: Data;
   turnstileSiteKey?: string;
+  /** Visitor's country from the edge, to preselect the phone country code. */
+  country?: string | null;
   inviteToken?: string;
   reschedule?: { uid: string; token: string; startAt: number; endAt: number; bookerName: string; bookerEmail: string };
 }) {
@@ -308,6 +314,7 @@ export function BookingFlow({
                       tz={tz}
                       inviteToken={inviteToken}
                       siteKey={turnstileSiteKey}
+                      country={country}
                       onBack={() => setStep("pick")}
                       onBooked={(r) => {
                         setResult(r);
@@ -643,7 +650,9 @@ function DetailsForm({
   onBack,
   onBooked,
   onTaken,
+  country,
 }: {
+  country?: string | null;
   siteKey?: string;
   data: Data;
   duration: number;
@@ -661,6 +670,7 @@ function DetailsForm({
   const [answers, setAnswers] = React.useState<Record<string, string | boolean>>({});
   const [locationIndex, setLocationIndex] = React.useState(0);
   const [phone, setPhone] = React.useState("");
+  const [slack, setSlack] = React.useState("");
   const [turnstileToken, setTurnstileToken] = React.useState<string>();
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [status, setStatus] = React.useState<ButtonStatusState>("idle");
@@ -675,7 +685,14 @@ function DetailsForm({
       const v = answers[q.id];
       if (q.required && (v === undefined || v === "" || v === false)) errs[q.id] = "Required";
     }
-    if (et.locations[locationIndex]?.kind === "phone" && !phone.trim()) errs.phone = "Add a phone number";
+    const where = et.locations[locationIndex]?.kind;
+    if (where === "phone") {
+      if (!phone.trim()) errs.phone = "Add a phone number";
+      else if (!isValidPhone(phone)) errs.phone = "Check the number";
+    }
+    if (where === "slack_huddle" && !slack.trim().replace(/^@/, "")) errs.slack = "Add your Slack username";
+    for (const q of et.questions)
+      if (q.type === "phone" && answers[q.id] && !isValidPhone(String(answers[q.id]))) errs[q.id] = "Check the number";
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -691,7 +708,8 @@ function DetailsForm({
         notes: notes || undefined,
         answers,
         locationIndex,
-        phone: phone || undefined,
+        phone: where === "phone" ? phone : undefined,
+        slack: where === "slack_huddle" ? slack : undefined,
         singleUseToken: inviteToken,
         turnstileToken,
       });
@@ -764,14 +782,35 @@ function DetailsForm({
 
       {et.locations[locationIndex]?.kind === "phone" ? (
         <Field label="Phone number" htmlFor="phone" error={errors.phone} hint="They'll call you on this number.">
-          <Input
-            id="phone"
-            type="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            aria-invalid={!!errors.phone}
-          />
+          <PhoneInput id="phone" value={phone} onChange={setPhone} defaultCountry={country} invalid={!!errors.phone} />
+        </Field>
+      ) : null}
+
+      {et.locations[locationIndex]?.kind === "slack_huddle" ? (
+        <Field
+          label="Slack username"
+          htmlFor="slack"
+          error={errors.slack}
+          hint={`${data.owner.name.split(" ")[0]} will start a huddle with you${
+            et.locations[locationIndex]?.workspace
+              ? ` in the ${et.locations[locationIndex]?.workspace} Slack`
+              : " on Slack"
+          }.`}
+        >
+          <div className="relative">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-400">@</span>
+            <Input
+              id="slack"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="pl-7"
+              placeholder="username"
+              value={slack}
+              onChange={(e) => setSlack(e.target.value.replace(/^@/, ""))}
+              aria-invalid={!!errors.slack}
+            />
+          </div>
         </Field>
       ) : null}
 
@@ -818,10 +857,18 @@ function DetailsForm({
               />
               {q.placeholder ?? "Yes"}
             </label>
+          ) : q.type === "phone" ? (
+            <PhoneInput
+              id={`q-${q.id}`}
+              value={String(answers[q.id] ?? "")}
+              onChange={(v) => setAnswers({ ...answers, [q.id]: v })}
+              defaultCountry={country}
+              invalid={!!errors[q.id]}
+            />
           ) : (
             <Input
               id={`q-${q.id}`}
-              type={q.type === "phone" ? "tel" : "text"}
+              type="text"
               placeholder={q.placeholder}
               value={String(answers[q.id] ?? "")}
               onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
@@ -879,7 +926,10 @@ function Done({
 }) {
   const { owner, eventType: et } = data;
   const pending = result.status === "pending";
-  const loc = result.location as { kind: string; url?: string; address?: string; number?: string } | null | undefined;
+  const loc = result.location as
+    | { kind: string; url?: string; address?: string; number?: string; username?: string; workspace?: string }
+    | null
+    | undefined;
   const where =
     loc?.kind === "google_meet"
       ? (loc.url ?? "Google Meet")
@@ -889,7 +939,9 @@ function Done({
           ? loc.address
           : loc?.kind === "phone"
             ? `Phone: ${loc.number}`
-            : null;
+            : loc?.kind === "slack_huddle"
+              ? `Slack huddle with ${loc.username}${loc.workspace ? ` (${loc.workspace})` : ""}`
+              : null;
   const manage = result.uid && result.token ? `/booking/${result.uid}?t=${result.token}` : null;
   return (
     <motion.div

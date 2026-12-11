@@ -186,7 +186,9 @@ export type LocationOption =
   | { kind: "google_meet" }
   | { kind: "link"; url: string; label?: string }
   | { kind: "phone" } // booker gives their number
-  | { kind: "in_person"; address: string };
+  | { kind: "in_person"; address: string }
+  /** Booker gives their Slack username; `workspace` (e.g. "Hack Club") says which Slack. */
+  | { kind: "slack_huddle"; workspace?: string };
 
 export type Question = {
   id: string;
@@ -248,7 +250,8 @@ export type BookingLocation =
   | { kind: "google_meet"; url?: string }
   | { kind: "link"; url: string; label?: string }
   | { kind: "phone"; number: string }
-  | { kind: "in_person"; address: string };
+  | { kind: "in_person"; address: string }
+  | { kind: "slack_huddle"; username: string; workspace?: string };
 
 export const booking = sqliteTable(
   "booking",

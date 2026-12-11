@@ -7,6 +7,7 @@ import * as React from "react";
 import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
 import { Button, Empty, Segmented, Textarea } from "~/components/kit";
+import { SlackIcon } from "~/components/socials";
 import { fmtDay, fmtTime, guessTimeZone } from "~/lib/format";
 import { motionTransitions } from "~/lib/motion-tokens";
 import { localDate } from "~/lib/time";
@@ -201,7 +202,14 @@ function Row({
   });
   const loc = b.location;
   const meet = loc?.kind === "google_meet" ? loc.url : loc?.kind === "link" ? loc.url : undefined;
-  const LocIcon = loc?.kind === "phone" ? Phone : loc?.kind === "in_person" ? MapPin : Video;
+  const LocIcon =
+    loc?.kind === "phone"
+      ? Phone
+      : loc?.kind === "in_person"
+        ? MapPin
+        : loc?.kind === "slack_huddle"
+          ? SlackIcon
+          : Video;
   const questions = b.eventType?.questions ?? [];
 
   return (
@@ -292,7 +300,13 @@ function Row({
                 ) : loc && loc.kind !== "google_meet" ? (
                   <span className="inline-flex items-center gap-1.5">
                     <LocIcon className="size-3.5" />
-                    {loc.kind === "phone" ? loc.number : loc.kind === "in_person" ? loc.address : ""}
+                    {loc.kind === "phone"
+                      ? loc.number
+                      : loc.kind === "in_person"
+                        ? loc.address
+                        : loc.kind === "slack_huddle"
+                          ? `Slack huddle · ${loc.username}${loc.workspace ? ` (${loc.workspace})` : ""}`
+                          : ""}
                   </span>
                 ) : null}
                 <span className="text-neutral-400">

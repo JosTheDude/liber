@@ -9,6 +9,7 @@ import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
 import { CopyButton } from "~/components/copy-button";
 import { Avatar, Button, Field, Input, Segmented, Select, Textarea } from "~/components/kit";
+import { SlackIcon } from "~/components/socials";
 import { type ButtonStatusState, MorphingButton } from "~/components/ui/MorphingButton";
 import { StretchSwitch } from "~/components/ui/StretchSwitch";
 import { fmtDuration } from "~/lib/format";
@@ -524,6 +525,7 @@ function Locations({ value, onChange }: { value: LocationOption[]; onChange: (v:
     { kind: "link", label: "Video link", icon: <Video className="size-4" /> },
     { kind: "phone", label: "Phone call", icon: <Phone className="size-4" /> },
     { kind: "in_person", label: "In person", icon: <MapPin className="size-4" /> },
+    { kind: "slack_huddle", label: "Slack huddle", icon: <SlackIcon className="size-3.5" /> },
   ];
   const update = (i: number, l: LocationOption) => onChange(value.map((x, j) => (j === i ? l : x)));
   return (
@@ -555,6 +557,14 @@ function Locations({ value, onChange }: { value: LocationOption[]; onChange: (v:
                   placeholder="Address"
                   value={l.address}
                   onChange={(e) => update(i, { ...l, address: e.target.value })}
+                />
+              ) : l.kind === "slack_huddle" ? (
+                <Input
+                  className="h-8"
+                  placeholder="Workspace, e.g. Hack Club (optional)"
+                  title="Guests give their Slack username. Naming the workspace tells them which Slack you mean."
+                  value={l.workspace ?? ""}
+                  onChange={(e) => update(i, { ...l, workspace: e.target.value })}
                 />
               ) : (
                 <span className="flex-1 text-xs text-neutral-500">
@@ -789,9 +799,11 @@ function Preview({ data, owner }: { data: Data; owner: { name: string; avatarUrl
                     ? "Google Meet"
                     : data.locations[0].kind === "phone"
                       ? "Phone call"
-                      : data.locations[0].kind === "link"
-                        ? "Video call"
-                        : "In person"}
+                      : data.locations[0].kind === "slack_huddle"
+                        ? "Slack huddle"
+                        : data.locations[0].kind === "link"
+                          ? "Video call"
+                          : "In person"}
               </p>
             ) : null}
           </div>

@@ -26,6 +26,7 @@ const location = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("link"), url: z.string().url(), label: z.string().max(60).optional() }),
   z.object({ kind: z.literal("phone") }),
   z.object({ kind: z.literal("in_person"), address: z.string().min(1).max(300) }),
+  z.object({ kind: z.literal("slack_huddle"), workspace: z.string().trim().max(60).optional() }),
 ]);
 
 const question = z.object({

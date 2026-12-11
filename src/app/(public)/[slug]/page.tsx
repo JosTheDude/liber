@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ComponentProps } from "react";
 import { BookingFlow } from "~/components/booking/booking-flow";
@@ -51,5 +52,12 @@ export default async function Page({ params, searchParams }: Props) {
   if (data.eventType.visibility === "single_use" && !reschedule) {
     return <Gone title="This link needs an invite" body="Ask for a personal booking link." />;
   }
-  return <BookingFlow data={data} reschedule={reschedule} turnstileSiteKey={env.TURNSTILE_SITE_KEY} />;
+  return (
+    <BookingFlow
+      data={data}
+      reschedule={reschedule}
+      turnstileSiteKey={env.TURNSTILE_SITE_KEY}
+      country={(await headers()).get("cf-ipcountry")}
+    />
+  );
 }

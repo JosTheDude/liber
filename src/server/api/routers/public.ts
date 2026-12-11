@@ -30,6 +30,7 @@ function publicEventType(et: typeof schema.eventType.$inferSelect) {
     locations: et.locations.map((l) => ({
       kind: l.kind,
       label: l.kind === "link" ? (l.label ?? "Video call") : locationLabel(l),
+      workspace: l.kind === "slack_huddle" ? l.workspace : undefined,
     })),
     questions: et.questions,
     color: et.color,
@@ -139,6 +140,7 @@ export const publicRouter = createTRPCRouter({
         answers: z.record(z.string(), z.union([z.string().max(2000), z.boolean()])).default({}),
         locationIndex: z.number().int().min(0).default(0),
         phone: z.string().max(40).optional(),
+        slack: z.string().max(80).optional(),
         singleUseToken: z.string().optional(),
         turnstileToken: z.string().optional(),
       }),

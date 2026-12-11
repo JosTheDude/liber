@@ -1,3 +1,4 @@
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import "server-only";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -31,6 +32,10 @@ export function locationLabel(l: BookingLocation | LocationOption | null | undef
       return "number" in l ? `Phone: ${l.number}` : "Phone call";
     case "in_person":
       return l.address;
+    case "slack_huddle": {
+      const where = l.workspace ? ` (${l.workspace})` : "";
+      return "username" in l ? `Slack huddle with ${l.username}${where}` : `Slack huddle${where}`;
+    }
   }
 }
 
@@ -218,6 +223,7 @@ export type CreateBookingInput = {
   answers: Record<string, string | boolean>;
   locationIndex: number;
   phone?: string;
+  slack?: string;
   singleUseToken?: string;
   turnstileToken?: string;
 };
@@ -258,7 +264,13 @@ export async function createBooking(db: DB, kv: KVNamespace, input: CreateBookin
   if (opt) {
     if (opt.kind === "phone") {
       if (!input.phone?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Add a phone number" });
-      location = { kind: "phone", number: input.phone.trim() };
+      const n = parsePhoneNumberFromString(input.phone.trim());
+      if (!n?.isValid()) throw new TRPCError({ code: "BAD_REQUEST", message: "Check the phone number" });
+      location = { kind: "phone", number: n.formatInternational() };
+    } else if (opt.kind === "slack_huddle") {
+      const u = input.slack?.trim().replace(/^@?/, "@");
+      if (!u || u === "@") throw new TRPCError({ code: "BAD_REQUEST", message: "Add your Slack username" });
+      location = { kind: "slack_huddle", username: u, workspace: opt.workspace || undefined };
     } else location = opt;
   }
 
