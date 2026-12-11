@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMeta({
     title: `Book time with ${p.name}`,
     description: p.bio
-      ? plainText(p.bio).slice(0, 200)
+      ? plainText(p.bio)
       : `Pick a time to meet ${p.name}${links.length ? `: ${links.slice(0, 3).join(", ")}` : ""}.`,
     path: "/",
     siteName: `Book time with ${p.name}`,

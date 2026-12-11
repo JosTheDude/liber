@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMeta({
     title: `${d.eventType.title} · ${d.owner.name}`,
     description: d.eventType.description
-      ? plainText(d.eventType.description).slice(0, 200)
+      ? plainText(d.eventType.description)
       : `Book ${fmtDuration(d.eventType.defaultDuration)} with ${d.owner.name}.`,
     path: `/${d.eventType.slug}`,
     siteName: `Book time with ${d.owner.name}`,

@@ -13,6 +13,14 @@ export function siteUrl(): URL | null {
   }
 }
 
+/** Shorten to about `max` characters at a word boundary, for meta descriptions. */
+export function clip(text: string, max = 180) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max + 1);
+  const at = cut.lastIndexOf(" ");
+  return `${cut.slice(0, at > max * 0.6 ? at : max).replace(/[\s,.;:!?-]+$/, "")}…`;
+}
+
 /** Title, description, canonical URL and share cards for one public page. */
 export function pageMeta({
   title,
@@ -28,6 +36,7 @@ export function pageMeta({
   index?: boolean;
 }): Metadata {
   const images = [OG_IMAGE];
+  description = description ? clip(description) : undefined;
   return {
     title: { absolute: title },
     description,
