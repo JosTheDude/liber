@@ -29,7 +29,7 @@ import { isValidTimeZone, localDate, wallToUtc } from "~/lib/time";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/trpc/react";
 
-type Data = NonNullable<RouterOutputs["public"]["eventType"]>;
+type Data = NonNullable<RouterOutputs["public"]["eventType"]> & { demo?: boolean };
 type Step = "pick" | "form" | "done";
 
 const SAMPLE_SLOTS = [9, 9.5, 10, 10.5, 11, 13, 13.5, 14].map((h) => Date.UTC(2026, 0, 5, Math.floor(h), (h % 1) * 60));
@@ -45,22 +45,23 @@ const locIcon = (kind: string) =>
     <MapPin className="size-4" />
   );
 
-function usePersistent<T>(key: string, initial: () => T): [T, (v: T) => void] {
+function usePersistent<T>(key: string, initial: () => T, persist = true): [T, (v: T) => void] {
   const [v, setV] = React.useState<T>(initial);
   React.useEffect(() => {
     try {
+      if (!persist) return;
       const raw = localStorage.getItem(key);
       if (raw != null) setV(JSON.parse(raw) as T);
     } catch {}
-  }, [key]);
+  }, [key, persist]);
   const set = React.useCallback(
     (next: T) => {
       setV(next);
       try {
-        localStorage.setItem(key, JSON.stringify(next));
+        if (persist) localStorage.setItem(key, JSON.stringify(next));
       } catch {}
     },
-    [key],
+    [key, persist],
   );
   return [v, set];
 }
@@ -334,16 +335,18 @@ export function BookingFlow({
         </AnimatePresence>
       </motion.div>
 
-      <div className="mt-8 flex justify-center">
-        <Link
-          href="/"
-          className="focus-ring group inline-flex items-center gap-2 rounded-full border border-neutral-200/80 bg-white py-1 pr-3.5 pl-1 text-[13px] text-neutral-600 shadow-xs transition-colors duration-150 hover:border-neutral-300 hover:text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-white"
-        >
-          <Avatar src={owner.avatarUrl} name={owner.name} size={22} />
-          <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
-          All of {owner.name.split(" ")[0]}'s booking links
-        </Link>
-      </div>
+      {!data.demo && (
+        <div className="mt-8 flex justify-center">
+          <Link
+            href="/"
+            className="focus-ring group inline-flex items-center gap-2 rounded-full border border-neutral-200/80 bg-white py-1 pr-3.5 pl-1 text-[13px] text-neutral-600 shadow-xs transition-colors duration-150 hover:border-neutral-300 hover:text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-white"
+          >
+            <Avatar src={owner.avatarUrl} name={owner.name} size={22} />
+            <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+            All of {owner.name.split(" ")[0]}'s booking links
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
@@ -744,8 +747,8 @@ function DetailsForm({
   onTaken: () => void;
 }) {
   const et = data.eventType;
-  const [name, setName] = usePersistent("liber:name", () => "");
-  const [email, setEmail] = usePersistent("liber:email", () => "");
+  const [name, setName] = usePersistent("liber:name", () => (data.demo ? "Sam Lee" : ""), !data.demo);
+  const [email, setEmail] = usePersistent("liber:email", () => (data.demo ? "sam@example.com" : ""), !data.demo);
   const [notes, setNotes] = React.useState("");
   const [answers, setAnswers] = React.useState<Record<string, string | boolean>>({});
   const [locationIndex, setLocationIndex] = React.useState(0);
@@ -810,7 +813,9 @@ function DetailsForm({
       <div>
         <h2 className="text-lg font-semibold tracking-tight">Your details</h2>
         <p className="mt-0.5 text-sm text-neutral-500">
-          {data.owner.name.split(" ")[0]} will get these with the invite.
+          {data.demo
+            ? "Sample details only. Nothing will be sent."
+            : `${data.owner.name.split(" ")[0]} will get these with the invite.`}
         </p>
       </div>
 
@@ -1066,7 +1071,9 @@ function Done({
       <p className="mt-2 text-sm text-neutral-500 text-balance">
         {pending
           ? `${owner.name.split(" ")[0]} will confirm soon. You'll get an email either way.`
-          : "A calendar invite is on its way to your inbox."}
+          : data.demo
+            ? "Demo complete. No invite was sent."
+            : "A calendar invite is on its way to your inbox."}
       </p>
 
       <motion.dl

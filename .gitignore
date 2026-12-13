@@ -50,3 +50,4 @@ yarn-error.log*
 .dev.vars
 # your real deploy config (account id, resource ids, domain)
 wrangler.production.toml
+/landing/site/generated/
