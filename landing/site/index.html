@@ -3,41 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Liber — Scheduling on your terms</title>
+<title>Liber — Your own booking page</title>
 <meta name="description" content="An open-source booking page you host yourself. Connect Google Calendar, set your hours and share one link.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="generated/app.css">
 <link rel="stylesheet" href="style.css">
-<script defer src="calendar.js"></script>
+<script defer src="landscape.js"></script>
 <script defer src="generated/demo.js"></script>
 </head>
-<body>
-<header class="bar"><img src="logo.svg" width="98" alt="Liber"><nav><a href="#demo">Playground</a><a href="https://github.com/JosTheDude/liber/blob/main/docs/self-hosting.md">Docs</a><a class="ghost" href="https://github.com/JosTheDude/liber">GitHub ↗</a></nav></header>
+<body id="top">
+<header><div class="wrap bar">
+<a class="brand" href="#top" aria-label="Liber home"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 1h4v2h2v4h-2v2h-2V7h-2V5h-2V3h2zM12 5h2v2h2v2h2v2h-2v2h-2v2h-2v2h-2v2H4v-6h2v-2h2V9h2V7h2zM2 21h20v2H2z"/></svg>liber</a>
+<nav><a href="#demo">Playground</a><a href="https://github.com/JosTheDude/liber/blob/main/docs/self-hosting.md">Docs</a><a href="https://github.com/JosTheDude/liber">GitHub ↗</a></nav>
+<button type="button" id="theme" aria-label="Switch to light mode">☼</button>
+</div></header>
 <main>
 <section class="hero">
-<div class="copy">
-<a class="eyebrow" href="https://github.com/JosTheDude/liber"><span>✦</span> Open source under MIT　↗</a>
-<h1>Scheduling,<br><em>on your terms.</em></h1>
-<p>Your own booking page, hosted on Cloudflare. Connect Google Calendar and share one link. Guests pick a time that works.</p>
-<div class="actions"><a class="bright" href="#demo">Try it live　↓</a><a class="ghost" href="https://github.com/JosTheDude/liber/blob/main/docs/self-hosting.md">Self-host Liber　↗</a></div>
+<div class="wrap intro">
+<h1>liber</h1>
+<div class="pitch">
+<p>A booking page you host yourself. Liber checks your Google calendars so guests can pick a time you’re free.</p>
+<div class="actions"><a class="bright" href="#demo">Try the demo ↓</a><a href="https://github.com/JosTheDude/liber/blob/main/docs/self-hosting.md">Self-host Liber ↗</a></div>
 </div>
-<div class="scene">
-<div class="stars"></div>
-<div class="object">
-<div class="stack"></div>
-<button type="button" class="sheet" aria-label="Flip calendar to next day">
-<span id="weekday"></span><span id="number"></span><span id="stamp"></span>
-</button>
-<div class="ring left"></div><div class="ring right"></div>
 </div>
-<div class="controls"><button type="button" aria-label="Previous day">←</button><span>Drag to rotate</span><button type="button" aria-label="Next day">→</button></div>
-</div>
+<figure>
+<canvas aria-hidden="true"></canvas>
+<figcaption class="wrap">
+<div class="clock"><span id="place"></span><time></time></div>
+<fieldset class="cities" aria-label="View local time and landscape"><button type="button" data-zone="America/New_York">New York</button><button type="button" data-zone="Europe/London">London</button><button type="button" data-zone="Asia/Tokyo">Tokyo</button><button type="button" data-zone="local" aria-pressed="true">Local</button></fieldset>
+</figcaption>
+</figure>
 </section>
-<section id="demo">
-<div class="toolbar"><div><i></i>Booking playground</div><button id="reset" type="button">↻　Reset</button></div>
-<div id="booking"></div>
-<p class="notice">Explore the full flow with sample availability. No events or emails are sent.</p>
+<section id="demo" class="wrap">
+<div class="toolbar"><h2>Try a booking</h2><button id="reset" type="button">↻ Reset</button></div>
+<p class="notice">Pick a day and follow the steps. This demo won’t send emails or add events to your calendar.</p>
+<div id="booking" class="dark"></div>
 </section>
 </main>
-<footer class="bar"><img src="logo.svg" alt="Liber" width="76"><a href="https://github.com/JosTheDude/liber">View source ↗</a></footer>
+<footer><div class="wrap bar"><strong>liber</strong><a href="https://github.com/JosTheDude/liber/blob/main/LICENSE">MIT license ↗</a><a href="#top">Back to top ↑</a></div></footer>
 </body></html>
