@@ -41,13 +41,13 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export const LIBER_REPO = "https://github.com/JosTheDude/liber";
+export const LIBER_HOME = "https://liber.barnav.pizza";
 
 /** Small "Booked with Liber" credit for page footers. */
 export function MadeWithLiber({ label = "Booked with", className }: { label?: string; className?: string }) {
   return (
     <a
-      href={LIBER_REPO}
+      href={LIBER_HOME}
       target="_blank"
       rel="noreferrer"
       className={[

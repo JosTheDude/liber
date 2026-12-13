@@ -1,0 +1,7 @@
+name = "liber-landing"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "liber.barnav.pizza", custom_domain = true }]
+
+[assets]
+directory = "./site"
