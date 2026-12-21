@@ -1,10 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import { z } from "zod";
-import { addDays, isValidTimeZone, localDate } from "~/lib/time";
+import { addDays, DAY, isValidTimeZone, localDate, MIN } from "~/lib/time";
 import { createTRPCRouter, ownerProcedure } from "~/server/api/trpc";
-import { cancelBooking, confirmBooking } from "~/server/bookings";
-import { bumpBusyVersion } from "~/server/busy";
+import { cancelBooking, confirmBooking, rescheduleBooking, slotsFor } from "~/server/bookings";
+import { bumpBusyVersion, CalendarUnavailable } from "~/server/busy";
 import { syncCalendars } from "~/server/calendar/google";
 import { randomToken } from "~/server/crypto";
 import { schema } from "~/server/db";
@@ -522,4 +522,45 @@ export const ownerRouter = createTRPCRouter({
     if (!b) throw new TRPCError({ code: "NOT_FOUND" });
     await confirmBooking(ctx.db, b);
   }),
+
+  /** Free times a booking could move to, using its link's rules and ignoring the booking itself. */
+  rescheduleSlots: ownerProcedure
+    .input(z.object({ id: z.string(), from: z.number(), to: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (input.to - input.from > 45 * DAY || input.to <= input.from)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Bad range" });
+      const b = await ctx.db.query.booking.findFirst({
+        where: and(eq(schema.booking.id, input.id), eq(schema.booking.userId, ctx.userId)),
+        with: { eventType: true },
+      });
+      if (!b) throw new TRPCError({ code: "NOT_FOUND" });
+      const owner = await findOwner(ctx.db);
+      if (!owner || !b.eventType)
+        return { slots: [] as number[], error: "The link for this booking no longer exists" as string | null };
+      try {
+        const slots = await slotsFor(ctx.db, {
+          owner,
+          et: b.eventType,
+          duration: (b.endAt - b.startAt) / MIN,
+          from: input.from,
+          to: input.to,
+          reschedule: b,
+        });
+        return { slots, error: null as string | null };
+      } catch (e) {
+        if (e instanceof CalendarUnavailable) return { slots: [] as number[], error: e.message };
+        throw e;
+      }
+    }),
+
+  rescheduleBooking: ownerProcedure
+    .input(z.object({ id: z.string(), start: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const b = await ctx.db.query.booking.findFirst({
+        where: and(eq(schema.booking.id, input.id), eq(schema.booking.userId, ctx.userId)),
+      });
+      if (!b) throw new TRPCError({ code: "NOT_FOUND" });
+      const u = await rescheduleBooking(ctx.db, b, input.start, { kind: "owner" });
+      return { start: u.startAt, end: u.endAt };
+    }),
 });

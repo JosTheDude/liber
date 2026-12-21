@@ -386,11 +386,23 @@ export async function cancelBooking(db: DB, b: Booking, by: "owner" | "booker", 
       }
     }
   }
+  const et = b.eventTypeId
+    ? ((await db.query.eventType.findFirst({ where: eq(schema.eventType.id, b.eventTypeId) })) ?? null)
+    : null;
   after(bumpBusyVersion(owner.user.id));
-  after(notifyCancelled(owner, b, by, reason));
+  after(notifyCancelled(owner, b, et, by, reason));
 }
 
-export async function rescheduleBooking(db: DB, b: Booking, newStart: number, token: string) {
+/**
+ * Move a booking. The guest moves it with their manage token; the owner moves it from the dashboard,
+ * which issues the guest a fresh manage link (only hashes are stored, so the old one can't be resent).
+ */
+export async function rescheduleBooking(
+  db: DB,
+  b: Booking,
+  newStart: number,
+  by: { kind: "booker"; token: string } | { kind: "owner" },
+) {
   if (b.status !== "confirmed" && b.status !== "pending")
     throw new TRPCError({ code: "BAD_REQUEST", message: "This booking can't be moved" });
   if (b.startAt < Date.now()) throw new TRPCError({ code: "BAD_REQUEST", message: "This meeting already started" });
@@ -407,10 +419,13 @@ export async function rescheduleBooking(db: DB, b: Booking, newStart: number, to
   const end = newStart + duration * MIN;
   const blockStart = newStart - et.bufferBefore * MIN;
   const blockEnd = end + et.bufferAfter * MIN;
+  const token = by.kind === "booker" ? by.token : randomToken();
+  const tokenHash = by.kind === "booker" ? b.manageTokenHash : await sha256(token);
+  const manage = manageUrl(b.uid, token);
   const res = await db.run(sql`
     UPDATE booking SET start_at = ${newStart}, end_at = ${end}, block_start = ${blockStart}, block_end = ${blockEnd},
       reschedule_count = reschedule_count + 1, reminder24_sent_at = NULL, reminder1_sent_at = NULL,
-      updated_at = ${Date.now()}
+      manage_token_hash = ${tokenHash}, updated_at = ${Date.now()}
     WHERE id = ${b.id} AND NOT EXISTS (
       SELECT 1 FROM booking WHERE user_id = ${b.userId} AND id != ${b.id} AND status IN ('pending','confirmed')
         AND block_start < ${blockEnd} AND block_end > ${blockStart}
@@ -428,6 +443,8 @@ export async function rescheduleBooking(db: DB, b: Booking, newStart: number, to
           newStart,
           end,
           owner.profile.timezone,
+          // A new manage link means the invite's "Need to change it?" line must change too.
+          by.kind === "owner" ? eventDescription(b, et, manage) : undefined,
         );
       } catch (e) {
         // Roll back so Liber and Google agree.
@@ -439,6 +456,7 @@ export async function rescheduleBooking(db: DB, b: Booking, newStart: number, to
             blockStart: b.blockStart,
             blockEnd: b.blockEnd,
             rescheduleCount: b.rescheduleCount,
+            manageTokenHash: b.manageTokenHash,
           })
           .where(eq(schema.booking.id, b.id));
         console.error("[booking] google patch failed", e);
@@ -446,9 +464,17 @@ export async function rescheduleBooking(db: DB, b: Booking, newStart: number, to
       }
     }
   }
-  const updated = { ...b, startAt: newStart, endAt: end, rescheduleCount: b.rescheduleCount + 1 };
+  const updated = {
+    ...b,
+    startAt: newStart,
+    endAt: end,
+    blockStart,
+    blockEnd,
+    rescheduleCount: b.rescheduleCount + 1,
+    manageTokenHash: tokenHash,
+  };
   after(bumpBusyVersion(owner.user.id));
-  after(notifyRescheduled(owner, updated, et, b.startAt, manageUrl(b.uid, token)));
+  after(notifyRescheduled(owner, updated, et, b.startAt, manage, by.kind));
   return updated;
 }
 
@@ -612,11 +638,22 @@ async function notifyRequested(owner: Owner, b: Booking, et: EventType | null, m
   ]);
 }
 
-async function notifyCancelled(owner: Owner, b: Booking, by: "owner" | "booker", reason?: string) {
+/** Where a guest can book again: the same link if it still takes bookings, else the profile page. */
+function rebookUrl(et: EventType | null) {
+  return et?.enabled && et.visibility !== "single_use" ? `${env.APP_URL}/${et.slug}` : env.APP_URL;
+}
+
+async function notifyCancelled(
+  owner: Owner,
+  b: Booking,
+  et: EventType | null,
+  by: "owner" | "booker",
+  reason?: string,
+) {
   const accent = owner.profile.accent;
   const declined = by === "owner" && b.status === "pending";
   const reasonRows: [string, string][] = reason ? [["Reason", reason]] : [];
-  const rebook = b.eventTypeId ? `${env.APP_URL}` : env.APP_URL;
+  const rebook = rebookUrl(et);
   await Promise.all([
     sendEmail({
       to: b.bookerEmail,
@@ -648,7 +685,14 @@ async function notifyCancelled(owner: Owner, b: Booking, by: "owner" | "booker",
   ]);
 }
 
-async function notifyRescheduled(owner: Owner, b: Booking, et: EventType, oldStart: number, manage: string) {
+async function notifyRescheduled(
+  owner: Owner,
+  b: Booking,
+  et: EventType,
+  oldStart: number,
+  manage: string,
+  by: "owner" | "booker",
+) {
   const accent = owner.profile.accent;
   const oldRow = (tz: string, h12: boolean): [string, string] => [
     "Was",
@@ -661,9 +705,11 @@ async function notifyRescheduled(owner: Owner, b: Booking, et: EventType, oldSta
       replyTo: owner.user.email,
       ...layout({
         accent,
-        preheader: "New time confirmed",
-        heading: "New time confirmed",
-        intro: b.googleEventId ? "Your calendar invite has been updated." : "Here are the new details.",
+        preheader: by === "owner" ? `${owner.profile.name} moved your meeting` : "New time confirmed",
+        heading: by === "owner" ? `${owner.profile.name} moved your meeting` : "New time confirmed",
+        intro:
+          (b.googleEventId ? "Your calendar invite has been updated." : "Here are the new details.") +
+          (by === "owner" ? " If the new time doesn't work, pick another or cancel below." : ""),
         rows: [...rowsFor(b, b.bookerTz, true), oldRow(b.bookerTz, true)],
         actions: [{ label: "Reschedule or cancel", href: manage }],
       }),
@@ -673,9 +719,9 @@ async function notifyRescheduled(owner: Owner, b: Booking, et: EventType, oldSta
       subject: `Moved: ${et.title} with ${b.bookerName}`,
       ...layout({
         accent,
-        preheader: `${b.bookerName} picked a new time`,
-        heading: `${b.bookerName} picked a new time`,
-        intro: `${et.title} has moved.`,
+        preheader: by === "owner" ? `You moved ${b.bookerName}'s meeting` : `${b.bookerName} picked a new time`,
+        heading: by === "owner" ? `You moved ${b.bookerName}'s meeting` : `${b.bookerName} picked a new time`,
+        intro: by === "owner" ? `${et.title} has moved. ${b.bookerName} has been told.` : `${et.title} has moved.`,
         rows: [
           ...rowsFor(b, owner.profile.timezone, owner.profile.timeFormat === "12h"),
           oldRow(owner.profile.timezone, owner.profile.timeFormat === "12h"),

@@ -194,7 +194,7 @@ export const publicRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const b = await bookingByToken(ctx.db, input.uid, input.token);
       if (!b) throw new TRPCError({ code: "NOT_FOUND" });
-      const u = await rescheduleBooking(ctx.db, b, input.start, input.token);
+      const u = await rescheduleBooking(ctx.db, b, input.start, { kind: "booker", token: input.token });
       return { uid: u.uid, start: u.startAt, end: u.endAt };
     }),
 });

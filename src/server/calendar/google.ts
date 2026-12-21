@@ -177,6 +177,7 @@ export async function patchEventTimes(
   start: number,
   end: number,
   timeZone: string,
+  description?: string,
 ) {
   return gfetch<GoogleEvent>(
     token,
@@ -186,6 +187,7 @@ export async function patchEventTimes(
       body: JSON.stringify({
         start: { dateTime: new Date(start).toISOString(), timeZone },
         end: { dateTime: new Date(end).toISOString(), timeZone },
+        ...(description === undefined ? {} : { description }),
       }),
     },
   );

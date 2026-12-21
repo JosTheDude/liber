@@ -1,16 +1,17 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarX2, Check, ChevronDown, Copy, Mail, MapPin, Phone, Video, X } from "lucide-react";
+import { CalendarClock, CalendarX2, Check, ChevronDown, Copy, Mail, MapPin, Phone, Video, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
+import { BookingCalendar, shiftMonth, ymOf } from "~/components/booking/booking-calendar";
 import { Button, Empty, Segmented, Textarea } from "~/components/kit";
 import { SlackIcon } from "~/components/socials";
 import { fmtDay, fmtTime, guessTimeZone } from "~/lib/format";
 import { motionTransitions } from "~/lib/motion-tokens";
-import { localDate } from "~/lib/time";
+import { localDate, wallToUtc } from "~/lib/time";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/trpc/react";
 
@@ -184,7 +185,7 @@ function Row({
 }) {
   const utils = api.useUtils();
   const refresh = () => Promise.all([utils.owner.bookings.invalidate(), utils.owner.counts.invalidate()]);
-  const [cancelling, setCancelling] = React.useState(false);
+  const [mode, setMode] = React.useState<"idle" | "cancel" | "move">("idle");
   const [reason, setReason] = React.useState("");
   const cancel = api.owner.cancelBooking.useMutation({
     onSuccess: async () => {
@@ -337,7 +338,7 @@ function Row({
 
               {view === "upcoming" || view === "pending" ? (
                 <AnimatePresence mode="wait" initial={false}>
-                  {cancelling ? (
+                  {mode === "cancel" ? (
                     <motion.div
                       key="c"
                       initial={{ opacity: 0, y: 4 }}
@@ -361,10 +362,28 @@ function Row({
                         >
                           {b.status === "pending" ? "Decline request" : "Cancel meeting"}
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setCancelling(false)}>
+                        <Button variant="ghost" size="sm" onClick={() => setMode("idle")}>
                           Never mind
                         </Button>
                       </div>
+                    </motion.div>
+                  ) : mode === "move" ? (
+                    <motion.div
+                      key="m"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                    >
+                      <Reschedule
+                        b={b}
+                        tz={tz}
+                        h12={h12}
+                        onClose={() => setMode("idle")}
+                        onDone={async () => {
+                          setMode("idle");
+                          await refresh();
+                        }}
+                      />
                     </motion.div>
                   ) : (
                     <motion.div
@@ -379,7 +398,12 @@ function Row({
                           <Check className="size-3.5" /> Accept
                         </Button>
                       ) : null}
-                      <Button variant="outline" size="sm" onClick={() => setCancelling(true)}>
+                      {b.eventTypeId && b.startAt > Date.now() ? (
+                        <Button variant="outline" size="sm" onClick={() => setMode("move")}>
+                          <CalendarClock className="size-3.5" /> Reschedule
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" onClick={() => setMode("cancel")}>
                         <X className="size-3.5" /> {b.status === "pending" ? "Decline" : "Cancel"}
                       </Button>
                     </motion.div>
@@ -390,6 +414,130 @@ function Row({
           </motion.div>
         ) : null}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** Pick a new free time for a booking, in the owner's own time zone. */
+function Reschedule({
+  b,
+  tz,
+  h12,
+  onClose,
+  onDone,
+}: {
+  b: Booking;
+  tz: string;
+  h12: boolean;
+  onClose: () => void;
+  onDone: () => Promise<unknown>;
+}) {
+  const now = React.useMemo(() => Date.now(), []);
+  const today = localDate(now, tz);
+  const [month, setMonth] = React.useState(() => ymOf(localDate(Math.max(b.startAt, now), tz)));
+  const [date, setDate] = React.useState<string | null>(null);
+  const [slot, setSlot] = React.useState<number | null>(null);
+  const range = React.useMemo(
+    () => ({
+      from: Math.max(wallToUtc(`${month}-01`, 0, tz), now),
+      to: wallToUtc(`${shiftMonth(month, 1)}-01`, 0, tz),
+    }),
+    [month, tz, now],
+  );
+  const q = api.owner.rescheduleSlots.useQuery(
+    { id: b.id, ...range },
+    { enabled: range.to > range.from, staleTime: 30_000 },
+  );
+  const move = api.owner.rescheduleBooking.useMutation({
+    onSuccess: async () => {
+      toast.success(`Moved. ${b.bookerName.split(" ")[0] || "They"}'ve been told.`);
+      await onDone();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const byDay = React.useMemo(() => {
+    const m = new Map<string, number[]>();
+    for (const s of q.data?.slots ?? []) {
+      const k = localDate(s, tz);
+      m.set(k, [...(m.get(k) ?? []), s]);
+    }
+    return m;
+  }, [q.data, tz]);
+  const available = React.useMemo(() => new Set(byDay.keys()), [byDay]);
+  const daySlots = date ? (byDay.get(date) ?? []) : [];
+
+  return (
+    <div className="space-y-3">
+      <p className="text-neutral-500">
+        Pick a new time. Only times that are free on your calendar and allowed by this link are shown.
+      </p>
+      <div className="grid gap-5 sm:grid-cols-[minmax(0,280px)_1fr]">
+        <BookingCalendar
+          month={month}
+          onMonthChange={(m) => {
+            setMonth(m);
+            setSlot(null);
+          }}
+          selected={date}
+          onSelect={(d) => {
+            setDate(d);
+            setSlot(null);
+          }}
+          available={available}
+          today={today}
+          minMonth={ymOf(today)}
+          loading={q.isLoading}
+        />
+        <div className="min-w-0">
+          {q.data?.error ? (
+            <p className="text-red-600 dark:text-red-400">{q.data.error}</p>
+          ) : !date ? (
+            <p className="pt-12 text-neutral-500">
+              {q.isLoading ? "Finding free times..." : available.size ? "Choose a day." : "No free times this month."}
+            </p>
+          ) : (
+            <>
+              <p className="mb-2 font-medium">{fmtDay(Date.parse(`${date}T12:00:00Z`), "UTC", "EEEE, MMMM d")}</p>
+              <div className="grid max-h-64 grid-cols-3 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4">
+                {daySlots.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSlot(s)}
+                    aria-pressed={slot === s}
+                    className={cn(
+                      "focus-ring rounded-lg px-2 py-1.5 text-center tabular-nums ring-1 transition-colors",
+                      slot === s
+                        ? "bg-[var(--accent)] text-white ring-[var(--accent)]"
+                        : s === b.startAt
+                          ? "text-neutral-400 ring-neutral-200 dark:ring-neutral-800"
+                          : "ring-neutral-200 hover:ring-neutral-400 dark:ring-neutral-800 dark:hover:ring-neutral-600",
+                    )}
+                  >
+                    {fmtTime(s, tz, h12)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          disabled={slot == null || slot === b.startAt}
+          loading={move.isPending}
+          onClick={() => slot != null && move.mutate({ id: b.id, start: slot })}
+        >
+          {slot != null && slot !== b.startAt
+            ? `Move to ${fmtDay(slot, tz, "EEE, MMM d")} at ${fmtTime(slot, tz, h12)}`
+            : "Move meeting"}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Never mind
+        </Button>
+      </div>
     </div>
   );
 }
