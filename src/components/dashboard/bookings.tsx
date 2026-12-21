@@ -6,12 +6,12 @@ import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { Skeleton } from "skullet/react";
 import { toast } from "sonner";
-import { BookingCalendar, shiftMonth, ymOf } from "~/components/booking/booking-calendar";
+import { BookingCalendar, ymOf } from "~/components/booking/booking-calendar";
 import { Button, Empty, Segmented, Textarea } from "~/components/kit";
 import { SlackIcon } from "~/components/socials";
 import { fmtDay, fmtTime, guessTimeZone } from "~/lib/format";
 import { motionTransitions } from "~/lib/motion-tokens";
-import { localDate, wallToUtc } from "~/lib/time";
+import { addDays, localDate, wallToUtc } from "~/lib/time";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/trpc/react";
 
@@ -418,7 +418,12 @@ function Row({
   );
 }
 
-/** Pick a new free time for a booking, in the owner's own time zone. */
+const STEP_MIN = 15;
+
+/**
+ * Move a booking to any future time, in the owner's own time zone. The link's rules don't apply to the
+ * owner; times that clash with something on their calendar are marked, not hidden.
+ */
 function Reschedule({
   b,
   tz,
@@ -435,19 +440,28 @@ function Reschedule({
   const now = React.useMemo(() => Date.now(), []);
   const today = localDate(now, tz);
   const [month, setMonth] = React.useState(() => ymOf(localDate(Math.max(b.startAt, now), tz)));
-  const [date, setDate] = React.useState<string | null>(null);
+  const [date, setDate] = React.useState<string | null>(() => localDate(Math.max(b.startAt, now), tz));
   const [slot, setSlot] = React.useState<number | null>(null);
-  const range = React.useMemo(
-    () => ({
-      from: Math.max(wallToUtc(`${month}-01`, 0, tz), now),
-      to: wallToUtc(`${shiftMonth(month, 1)}-01`, 0, tz),
-    }),
-    [month, tz, now],
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const duration = b.endAt - b.startAt;
+
+  const days = React.useMemo(() => {
+    const set = new Set<string>();
+    for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) if (d >= today) set.add(d);
+    return set;
+  }, [month, today]);
+  const daySlots = React.useMemo(() => {
+    if (!date) return [];
+    const times = new Set<number>();
+    for (let m = 0; m < 24 * 60; m += STEP_MIN) times.add(wallToUtc(date, m, tz));
+    return [...times].filter((t) => t > now && localDate(t, tz) === date).sort((x, y) => x - y);
+  }, [date, tz, now]);
+
+  const q = api.owner.rescheduleBusy.useQuery(
+    { id: b.id, from: daySlots[0] ?? 0, to: (daySlots.at(-1) ?? 0) + duration },
+    { enabled: daySlots.length > 0, staleTime: 30_000 },
   );
-  const q = api.owner.rescheduleSlots.useQuery(
-    { id: b.id, ...range },
-    { enabled: range.to > range.from, staleTime: 30_000 },
-  );
+  const clashes = (s: number) => (q.data?.busy ?? []).some((i) => i.start < s + duration && i.end > s);
   const move = api.owner.rescheduleBooking.useMutation({
     onSuccess: async () => {
       toast.success(`Moved. ${b.bookerName.split(" ")[0] || "They"}'ve been told.`);
@@ -456,21 +470,19 @@ function Reschedule({
     onError: (e) => toast.error(e.message),
   });
 
-  const byDay = React.useMemo(() => {
-    const m = new Map<string, number[]>();
-    for (const s of q.data?.slots ?? []) {
-      const k = localDate(s, tz);
-      m.set(k, [...(m.get(k) ?? []), s]);
-    }
-    return m;
-  }, [q.data, tz]);
-  const available = React.useMemo(() => new Set(byDay.keys()), [byDay]);
-  const daySlots = date ? (byDay.get(date) ?? []) : [];
+  // Open each day near its current time, or at 9am, instead of at midnight.
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (!list || !date) return;
+    const anchor = localDate(b.startAt, tz) === date ? b.startAt : wallToUtc(date, 9 * 60, tz);
+    const el = list.querySelector<HTMLElement>(`[data-at="${daySlots.find((t) => t >= anchor) ?? daySlots[0]}"]`);
+    list.scrollTop = el ? el.offsetTop - list.offsetTop : 0;
+  }, [date, daySlots, b.startAt, tz]);
 
   return (
     <div className="space-y-3">
       <p className="text-neutral-500">
-        Pick a new time. Only times that are free on your calendar and allowed by this link are shown.
+        Pick any new time. Times marked busy clash with something else on your calendar.
       </p>
       <div className="grid gap-5 sm:grid-cols-[minmax(0,280px)_1fr]">
         <BookingCalendar
@@ -484,41 +496,48 @@ function Reschedule({
             setDate(d);
             setSlot(null);
           }}
-          available={available}
+          available={days}
           today={today}
           minMonth={ymOf(today)}
-          loading={q.isLoading}
         />
         <div className="min-w-0">
-          {q.data?.error ? (
-            <p className="text-red-600 dark:text-red-400">{q.data.error}</p>
-          ) : !date ? (
-            <p className="pt-12 text-neutral-500">
-              {q.isLoading ? "Finding free times..." : available.size ? "Choose a day." : "No free times this month."}
-            </p>
+          {!date ? (
+            <p className="pt-12 text-neutral-500">Choose a day.</p>
           ) : (
             <>
               <p className="mb-2 font-medium">{fmtDay(Date.parse(`${date}T12:00:00Z`), "UTC", "EEEE, MMMM d")}</p>
-              <div className="grid max-h-64 grid-cols-3 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4">
-                {daySlots.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setSlot(s)}
-                    aria-pressed={slot === s}
-                    className={cn(
-                      "focus-ring rounded-lg px-2 py-1.5 text-center tabular-nums ring-1 transition-colors",
-                      slot === s
-                        ? "bg-[var(--accent)] text-white ring-[var(--accent)]"
-                        : s === b.startAt
-                          ? "text-neutral-400 ring-neutral-200 dark:ring-neutral-800"
-                          : "ring-neutral-200 hover:ring-neutral-400 dark:ring-neutral-800 dark:hover:ring-neutral-600",
-                    )}
-                  >
-                    {fmtTime(s, tz, h12)}
-                  </button>
-                ))}
+              {q.data?.error ? <p className="mb-2 text-red-600 dark:text-red-400">{q.data.error}</p> : null}
+              <div ref={listRef} className="grid max-h-64 grid-cols-3 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4">
+                {daySlots.map((s) => {
+                  const busy = clashes(s);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      data-at={s}
+                      onClick={() => setSlot(s)}
+                      aria-pressed={slot === s}
+                      title={busy ? "Busy on your calendar" : undefined}
+                      className={cn(
+                        "focus-ring rounded-lg px-2 py-1.5 text-center tabular-nums ring-1 transition-colors",
+                        slot === s
+                          ? "bg-[var(--accent)] text-white ring-[var(--accent)]"
+                          : s === b.startAt || busy
+                            ? "text-neutral-400 ring-neutral-200 dark:ring-neutral-800"
+                            : "ring-neutral-200 hover:ring-neutral-400 dark:ring-neutral-800 dark:hover:ring-neutral-600",
+                        busy && slot !== s && "line-through decoration-neutral-400/60",
+                      )}
+                    >
+                      {fmtTime(s, tz, h12)}
+                    </button>
+                  );
+                })}
               </div>
+              {slot != null && clashes(slot) ? (
+                <p className="mt-2 text-amber-600 dark:text-amber-400">
+                  You're busy then. Move it anyway if you're sure.
+                </p>
+              ) : null}
             </>
           )}
         </div>

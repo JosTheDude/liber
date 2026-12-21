@@ -394,8 +394,9 @@ export async function cancelBooking(db: DB, b: Booking, by: "owner" | "booker", 
 }
 
 /**
- * Move a booking. The guest moves it with their manage token; the owner moves it from the dashboard,
- * which issues the guest a fresh manage link (only hashes are stored, so the old one can't be resent).
+ * Move a booking. The guest moves it with their manage token, to a time the link allows. The owner moves it
+ * from the dashboard to any future time that doesn't overlap another booking, which issues the guest a fresh
+ * manage link (only hashes are stored, so the old one can't be resent).
  */
 export async function rescheduleBooking(
   db: DB,
@@ -413,8 +414,21 @@ export async function rescheduleBooking(
   if (!owner || !et)
     throw new TRPCError({ code: "BAD_REQUEST", message: "The link for this booking no longer exists" });
   const duration = (b.endAt - b.startAt) / MIN;
-  const ok = await slotsFor(db, { owner, et, duration, from: newStart, to: newStart + 1, fresh: true, reschedule: b });
-  if (!ok.includes(newStart)) throw new TRPCError({ code: "CONFLICT", message: "That time isn't available" });
+  if (by.kind === "owner") {
+    if (newStart % MIN || newStart <= Date.now())
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Pick a time in the future" });
+  } else {
+    const ok = await slotsFor(db, {
+      owner,
+      et,
+      duration,
+      from: newStart,
+      to: newStart + 1,
+      fresh: true,
+      reschedule: b,
+    });
+    if (!ok.includes(newStart)) throw new TRPCError({ code: "CONFLICT", message: "That time isn't available" });
+  }
 
   const end = newStart + duration * MIN;
   const blockStart = newStart - et.bufferBefore * MIN;
@@ -430,7 +444,11 @@ export async function rescheduleBooking(
       SELECT 1 FROM booking WHERE user_id = ${b.userId} AND id != ${b.id} AND status IN ('pending','confirmed')
         AND block_start < ${blockEnd} AND block_end > ${blockStart}
     )`);
-  if (!res.meta.changes) throw new TRPCError({ code: "CONFLICT", message: "That time was just taken" });
+  if (!res.meta.changes)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: by.kind === "owner" ? "That overlaps another booking" : "That time was just taken",
+    });
 
   if (b.googleEventId && b.calendarId) {
     const cal = await db.query.calendar.findFirst({ where: eq(schema.calendar.id, b.calendarId) });

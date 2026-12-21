@@ -1,10 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import { z } from "zod";
-import { addDays, DAY, isValidTimeZone, localDate, MIN } from "~/lib/time";
+import { addDays, DAY, type Interval, isValidTimeZone, localDate, subtractInterval } from "~/lib/time";
 import { createTRPCRouter, ownerProcedure } from "~/server/api/trpc";
-import { cancelBooking, confirmBooking, rescheduleBooking, slotsFor } from "~/server/bookings";
-import { bumpBusyVersion, CalendarUnavailable } from "~/server/busy";
+import { cancelBooking, confirmBooking, rescheduleBooking } from "~/server/bookings";
+import { bumpBusyVersion, CalendarUnavailable, getBusy } from "~/server/busy";
 import { syncCalendars } from "~/server/calendar/google";
 import { randomToken } from "~/server/crypto";
 import { schema } from "~/server/db";
@@ -523,32 +523,29 @@ export const ownerRouter = createTRPCRouter({
     await confirmBooking(ctx.db, b);
   }),
 
-  /** Free times a booking could move to, using its link's rules and ignoring the booking itself. */
-  rescheduleSlots: ownerProcedure
+  /** What else is on the owner's calendar in a range, ignoring the booking being moved and its own event. */
+  rescheduleBusy: ownerProcedure
     .input(z.object({ id: z.string(), from: z.number(), to: z.number() }))
     .query(async ({ ctx, input }) => {
-      if (input.to - input.from > 45 * DAY || input.to <= input.from)
+      if (input.to - input.from > 2 * DAY || input.to <= input.from)
         throw new TRPCError({ code: "BAD_REQUEST", message: "Bad range" });
       const b = await ctx.db.query.booking.findFirst({
         where: and(eq(schema.booking.id, input.id), eq(schema.booking.userId, ctx.userId)),
-        with: { eventType: true },
       });
       if (!b) throw new TRPCError({ code: "NOT_FOUND" });
       const owner = await findOwner(ctx.db);
-      if (!owner || !b.eventType)
-        return { slots: [] as number[], error: "The link for this booking no longer exists" as string | null };
+      if (!owner) throw new TRPCError({ code: "NOT_FOUND" });
       try {
-        const slots = await slotsFor(ctx.db, {
-          owner,
-          et: b.eventType,
-          duration: (b.endAt - b.startAt) / MIN,
+        const busy = await getBusy(ctx.db, {
+          userId: ctx.userId,
           from: input.from,
           to: input.to,
-          reschedule: b,
+          tz: owner.profile.timezone,
+          excludeBookingId: b.id,
         });
-        return { slots, error: null as string | null };
+        return { busy: subtractInterval(busy, { start: b.startAt, end: b.endAt }), error: null as string | null };
       } catch (e) {
-        if (e instanceof CalendarUnavailable) return { slots: [] as number[], error: e.message };
+        if (e instanceof CalendarUnavailable) return { busy: [] as Interval[], error: e.message as string | null };
         throw e;
       }
     }),
