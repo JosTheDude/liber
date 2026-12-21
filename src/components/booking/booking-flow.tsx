@@ -747,8 +747,12 @@ function DetailsForm({
   onTaken: () => void;
 }) {
   const et = data.eventType;
-  const [name, setName] = usePersistent("liber:name", () => (data.demo ? "Sam Lee" : ""), !data.demo);
-  const [email, setEmail] = usePersistent("liber:email", () => (data.demo ? "sam@example.com" : ""), !data.demo);
+  const [name, setName] = usePersistent<string>("liber:name", () => (data.demo ? "Sam Lee" : ""), !data.demo);
+  const [email, setEmail] = usePersistent<string>(
+    "liber:email",
+    () => (data.demo ? "sam@example.com" : ""),
+    !data.demo,
+  );
   const [notes, setNotes] = React.useState("");
   const [answers, setAnswers] = React.useState<Record<string, string | boolean>>({});
   const [locationIndex, setLocationIndex] = React.useState(0);
